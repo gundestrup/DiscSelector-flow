@@ -582,6 +582,7 @@ test("looking up one disc from its window", async () => {
   await has(".linked", "A new film");
   await app.click("Remove link");
   await app.click("Look up");
+  await has("dialog[open] h2", "Look up"); // it opens after an answer of the program
   await app.click("Close", { inside: "dialog" });
   await app.click("Look up");
   await app.choose("css:#l-kind", "music");
