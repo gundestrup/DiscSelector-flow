@@ -278,24 +278,25 @@ document.addEventListener("alpine:init", () => {
         const mine = ++turn;
         const [path, query = ""] = location.hash.slice(1).split("?");
         const [, name = "", id, slot] = path.split("/");
-        const open = {
-          "": () => (this.modern && this.units.length ? this.showLibrary("") : this.showUnits()),
-          units: () => this.showUnits(),
-          unit: () => this.showUnit(id, Number(slot)),
-          properties: () => this.showProperties(id),
-          table: () => this.showTable(Number(id)),
-          print: () => this.showPrint(id),
-          library: () => this.showLibrary(new URLSearchParams(query).get("q") ?? ""),
-          transfer: () => this.showTransfer(),
-          models: () => () => { this.page = "models"; },
-          model: () => this.showModel(id),
-          categories: () => this.showCategories(Number(id)),
-          catalog: () => this.showCatalog(),
-          sources: () => this.showSources(),
-          help: () => () => { this.page = "help"; },
-        }[this.isOpen || name === "help" ? name : "catalog"] ?? (() => this.missing());
+        const routes = new Map([
+          ["", () => (this.modern && this.units.length ? this.showLibrary("") : this.showUnits())],
+          ["units", () => this.showUnits()],
+          ["unit", () => this.showUnit(id, Number(slot))],
+          ["properties", () => this.showProperties(id)],
+          ["table", () => this.showTable(Number(id))],
+          ["print", () => this.showPrint(id)],
+          ["library", () => this.showLibrary(new URLSearchParams(query).get("q") ?? "")],
+          ["transfer", () => this.showTransfer()],
+          ["models", () => () => { this.page = "models"; }],
+          ["model", () => this.showModel(id)],
+          ["categories", () => this.showCategories(Number(id))],
+          ["catalog", () => this.showCatalog()],
+          ["sources", () => this.showSources()],
+          ["help", () => () => { this.page = "help"; }],
+        ]);
+        const open = routes.get(this.isOpen || name === "help" ? name : "catalog") ?? (() => this.missing());
         // Each page loads its data first and is shown in one go afterwards.
-        const show = await open();
+        const show = typeof open === "function" ? await open() : this.missing()();
         if (mine !== turn) return;
         this.closeDialogs();
         this.menuOpen = false;

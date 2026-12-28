@@ -5,6 +5,10 @@ import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+// lit quotes a value for the code strings sent to Chrome. Escaping < > and the
+// line separators keeps the value safe in a script tag too.
+export const lit = (v) => JSON.stringify(v).replace(/[<>\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
 const PLACES = [
   process.env.CHROME,
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium",
@@ -132,7 +136,7 @@ export async function startChrome({ width = 1300, height = 900 } = {}) {
     };
     // spot is the middle of an element, after making sure nothing covers it.
     tab.spot = async (what, inside) => {
-      const find = `(${FIND})(${JSON.stringify(what)}, ${JSON.stringify(inside ?? "")})`;
+      const find = `(${FIND})(${lit(what)}, ${lit(inside ?? "")})`;
       await tab.until(`!!${find}`, 5000, true).catch((e) => { throw new Error(`cannot find ${what}: ${e.message}`); });
       return tab.until(`(async () => {
         const e = ${find};
@@ -192,7 +196,7 @@ export async function startChrome({ width = 1300, height = 900 } = {}) {
     tab.choose = async (field, value) => {
       await tab.spot(field);
       await tab.run(`(() => {
-        const e = (${FIND})(${JSON.stringify(field)}, ""), v = ${JSON.stringify(String(value))};
+        const e = (${FIND})(${lit(field)}, ""), v = ${lit(String(value))};
         const o = [...e.options].find((x) => x.value === v || x.text.trim() === v);
         if (!o) throw new Error("no " + v + " in " + [...e.options].map((x) => x.text));
         e.focus(); e.value = o.value;
@@ -202,7 +206,7 @@ export async function startChrome({ width = 1300, height = 900 } = {}) {
     // slide sets a slider or a colour, which have no keys that go to a value.
     tab.slide = async (field, value) => {
       await tab.spot(field);
-      await tab.run(`(() => { const e = (${FIND})(${JSON.stringify(field)}, ""); e.value = ${JSON.stringify(String(value))}; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); })()`);
+      await tab.run(`(() => { const e = (${FIND})(${lit(field)}, ""); e.value = ${lit(String(value))}; e.dispatchEvent(new Event("input", { bubbles: true })); e.dispatchEvent(new Event("change", { bubbles: true })); })()`);
     };
     tab.file = async (field, path) => {
       const { root } = await send("DOM.getDocument");

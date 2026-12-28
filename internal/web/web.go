@@ -301,8 +301,11 @@ func slot(r *http.Request) (unit int64, slot int, err error) {
 	if unit, err = number(r, "id"); err != nil {
 		return
 	}
-	n, err := number(r, "slot")
-	return unit, int(n), err
+	slot, err = strconv.Atoi(r.PathValue("slot"))
+	if err != nil {
+		return unit, 0, badRequest(errors.New("bad slot"))
+	}
+	return unit, slot, nil
 }
 
 // putDisc stores a disc. With toUnit and toSlot it also moves, both or neither.

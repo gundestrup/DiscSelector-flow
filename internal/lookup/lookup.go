@@ -17,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -354,10 +355,21 @@ func (c *Client) Find(ctx context.Context, q Query) (Found, error) {
 	return out, nil
 }
 
+var (
+	kindPattern = regexp.MustCompile(`^(movie|tv|master|release)$`)
+	idPattern   = regexp.MustCompile(`^[0-9]{1,12}$`)
+)
+
 // Fetch gets everything about one title, and its cover if there is one.
 func (c *Client) Fetch(ctx context.Context, key string) (store.Info, []byte, error) {
 	kind, id, _ := strings.Cut(key, "-")
 	if !store.ValidInfoKey(key) {
+		return store.Info{}, nil, problem("that title is not known")
+	}
+	if !kindPattern.MatchString(kind) {
+		return store.Info{}, nil, problem("that title is not known")
+	}
+	if !idPattern.MatchString(id) {
 		return store.Info{}, nil, problem("that title is not known")
 	}
 	var info store.Info

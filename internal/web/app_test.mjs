@@ -71,7 +71,11 @@ test("every name the page uses is in the component", () => {
   const { app } = start();
   const known = new Set(Object.getOwnPropertyNames(app));
   const words = new Set("true false null undefined Boolean Number String $event $el".split(" "));
-  const text = page.replace(/<!--[\s\S]*?-->/g, "");
+  let text = page;
+  for (let before = ""; before !== text;) {
+    before = text;
+    text = text.replace(/<!--[\s\S]*?-->/g, "");
+  }
   const missing = new Set();
   let n = 0;
   for (const [, name, , raw] of text.matchAll(/\s((?:x-[\w:.-]+|:[\w.-]+))=("|')(.*?)\2/g)) {

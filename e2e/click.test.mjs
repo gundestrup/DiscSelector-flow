@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { basename, delimiter, join } from "node:path";
 import { after, before, test as run } from "node:test";
 import { pathToFileURL } from "node:url";
-import { startChrome } from "./chrome.mjs";
+import { lit, startChrome } from "./chrome.mjs";
 import { picture as draw, startSources } from "./sources.mjs";
 
 const root = join(import.meta.dirname, "..");
@@ -87,10 +87,10 @@ const launch = (...args) => new Promise((done, fail) => {
   child.stderr.on("data", heard);
   child.once("exit", (code) => fail(Object.assign(new Error(said), { code })));
 });
-const toast = (text) => app.until(`document.getElementById("toast").matches(":popover-open") && document.getElementById("toast").innerText.includes(${JSON.stringify(text)})`);
-const page = (title) => app.until(`document.querySelector("h1").textContent === ${JSON.stringify(title)}`);
-const text = (css) => app.run(`[...document.querySelectorAll(${JSON.stringify(css)})].filter((e) => e.checkVisibility()).map((e) => e.innerText.trim())`);
-const has = (css, want) => app.until(`[...document.querySelectorAll(${JSON.stringify(css)})].some((e) => e.checkVisibility() && e.innerText.includes(${JSON.stringify(want)}))`);
+const toast = (text) => app.until(`document.getElementById("toast").matches(":popover-open") && document.getElementById("toast").innerText.includes(${lit(text)})`);
+const page = (title) => app.until(`document.querySelector("h1").textContent === ${lit(title)}`);
+const text = (css) => app.run(`[...document.querySelectorAll(${lit(css)})].filter((e) => e.checkVisibility()).map((e) => e.innerText.trim())`);
+const has = (css, want) => app.until(`[...document.querySelectorAll(${lit(css)})].some((e) => e.checkVisibility() && e.innerText.includes(${lit(want)}))`);
 const shows = async (css, want) => { // waits a while for exactly these
   for (let i = 0; i < 80 && JSON.stringify(await text(css)) !== JSON.stringify(want); i++) await new Promise((r) => setTimeout(r, 25));
   assert.deepEqual(await text(css), want);
@@ -98,7 +98,7 @@ const shows = async (css, want) => { // waits a while for exactly these
 const get = async (path) => (await fetch(url + path)).json();
 const titleAt = (slot) => app.run(`document.querySelector("#slot-${slot} .c-title").innerText.trim()`);
 const closed = () => app.until(`!document.querySelector("dialog[open]")`);
-const go = async (hash, title) => { await app.run(`location.hash = ${JSON.stringify(hash)}`); await page(title); };
+const go = async (hash, title) => { await app.run(`location.hash = ${lit(hash)}`); await page(title); };
 
 // reload loads the page once more, as after a restart.
 // The logo, the name and the whole menu are there on the narrowest
