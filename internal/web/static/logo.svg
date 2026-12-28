@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title desc">
+  <title id="title">DiscSelector</title>
+  <desc id="desc">An optical disc above a media index drawer with a turquoise flow arrow.</desc>
+  <rect x="4" y="4" width="120" height="120" rx="25" fill="#142136"/>
+  <circle cx="53" cy="52" r="27" fill="none" stroke="#F0F4F8" stroke-width="8"/>
+  <circle cx="53" cy="52" r="7" fill="none" stroke="#F0F4F8" stroke-width="7"/>
+  <path d="M68 22 C91 21 106 38 104 60" fill="none" stroke="#2DD4BF" stroke-width="8" stroke-linecap="round"/>
+  <path d="M94 57 L104 70 L114 57" fill="none" stroke="#2DD4BF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M25 74 H103 Q109 74 109 80 V101 Q109 107 103 107 H25 Q19 107 19 101 V80 Q19 74 25 74Z" fill="#F0F4F8"/>
+  <path d="M42 85 H86 M42 96 H86" stroke="#142136" stroke-width="5" stroke-linecap="round"/>
+</svg>

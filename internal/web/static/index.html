@@ -1,0 +1,890 @@
+<!doctype html>
+<html lang="en" data-ui="classic" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DiscSelector</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="vendor/bulma.min.css">
+<link rel="stylesheet" href="app.css">
+<!-- app.js must come first: it registers the component before Alpine starts. -->
+<script src="app.js" defer></script>
+<script src="vendor/alpine-csp.min.js" defer></script>
+</head>
+<!-- Alpine is the CSP build. Keep attributes to names, comparisons and method
+     calls; everything else belongs in app.js. -->
+<body x-data="app" x-cloak x-on:hashchange.window="route()" x-on:keydown.window="shortcut($event)">
+<a class="skip" href="#main" x-on:click.prevent="skip()">Skip to content</a>
+
+<header class="topbar" x-show="running">
+  <nav class="navbar" aria-label="Main">
+    <div class="navbar-brand">
+      <div class="brandstack">
+        <a class="navbar-item logo" href="#/" aria-label="DiscSelector, my units"><img src="logo.svg" alt=""><svg class="name" aria-hidden="true"><use href="wordmark.svg#name"></use></svg></a>
+        <a class="flowbadge" x-bind:href="flowSite" target="_blank" rel="noopener"><img src="part-of-flow.svg" alt="Part of Flow software by Borg-Collective"></a>
+      </div>
+      <button type="button" class="navbar-burger" aria-label="Menu" x-bind:aria-expanded="menuOpen" x-bind:class="menuClass" x-on:click="menuOpen = !menuOpen">
+        <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+      </button>
+    </div>
+    <div class="navbar-menu" x-bind:class="menuClass">
+      <div class="navbar-start">
+        <template x-for="n in navItems" x-bind:key="n.href">
+          <a class="navbar-item" x-bind:href="n.href" x-bind:class="navClass(n)" x-bind:aria-current="navCurrent(n)">
+            <span class="icon navicon"><svg aria-hidden="true"><use x-bind:href="n.icon"></use></svg></span><span x-text="n.text"></span>
+          </a>
+        </template>
+        <button type="button" class="navbar-item" x-on:click="quit()">
+          <span class="icon navicon"><svg aria-hidden="true"><use href="icons.svg#quit"></use></svg></span><span>Quit</span>
+        </button>
+      </div>
+      <div class="navbar-end">
+        <form class="navbar-item" role="search" x-show="canFind" x-on:submit.prevent="find()">
+          <div class="field has-addons">
+            <div class="control is-expanded"><input class="input is-small" type="search" placeholder="Find a disc" aria-label="Find a disc" x-ref="find" x-model="findText"></div>
+            <div class="control"><button class="button is-small is-dark" type="submit" title="Search" aria-label="Search"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#search"></use></svg></span></button></div>
+          </div>
+        </form>
+        <div class="navbar-item" x-show="isOpen"><button type="button" class="button is-small is-dark look" x-on:click="switchLook()" x-text="lookText"></button></div>
+      </div>
+    </div>
+  </nav>
+</header>
+
+<div class="shell" x-show="running">
+<aside class="side menu" aria-label="Folders" x-show="browsing" x-bind:class="foldersClass">
+  <div class="field"><label class="label" for="g-by">Folders by</label><div class="select is-fullwidth is-small"><select id="g-by" x-on:change="setView('folderBy', $event.target.value)">
+    <template x-for="g in folderKinds" x-bind:key="g.id"><option x-bind:value="g.id" x-bind:selected="g.id === view.folderBy" x-text="g.name"></option></template>
+  </select></div></div>
+  <ul class="menu-list groups">
+    <template x-for="g in groups" x-bind:key="g.key">
+      <li><button type="button" x-bind:class="groupClass(g)" x-bind:aria-current="groupCurrent(g)" x-on:click="openGroup(g)"><span class="name" x-text="g.text"></span><span class="n" x-text="g.n"></span></button></li>
+    </template>
+  </ul>
+</aside>
+<aside class="side menu" aria-label="Storage units" x-show="unitSide">
+  <p class="menu-label">Storage units</p>
+  <ul class="menu-list">
+    <template x-for="u in units" x-bind:key="u.id">
+      <li><a x-bind:href="unitHref(u)" x-bind:class="sideClass(u)" x-bind:aria-current="sideCurrent(u)">
+        <b x-text="u.label"></b><span class="name" x-text="u.name"></span><span class="n" x-text="fillText(u)"></span>
+        <progress class="progress is-primary" value="0" x-bind:value="u.count" x-bind:max="u.capacity" aria-hidden="true"></progress>
+      </a></li>
+    </template>
+  </ul>
+  <a class="button is-fullwidth" href="#/properties/new"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#add"></use></svg></span><span>Add storage unit</span></a>
+</aside>
+
+<main id="main" tabindex="-1" x-ref="main">
+<h1 class="title is-4" x-bind:class="browsing ? 'is-sr-only' : ''" x-text="title"></h1>
+
+<!-- ==================== my units ==================== -->
+<template x-if="page === 'welcome'">
+  <div>
+    <p class="block">Your catalog is empty. Import the Disc Library you saved from MyDiscgear, or add your first storage unit.</p>
+    <div class="buttons">
+      <a class="button is-primary" href="#/transfer"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#save"></use></svg></span><span>Import a list</span></a>
+      <a class="button" href="#/properties/new"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#add"></use></svg></span><span>Add storage unit</span></a>
+    </div>
+  </div>
+</template>
+
+<template x-if="page === 'units'">
+  <div class="columns">
+    <div class="column">
+      <p class="block soft" x-show="modern" x-text="totalText"></p>
+      <div class="grid is-col-min-9" x-show="modern">
+        <template x-for="u in units" x-bind:key="u.id">
+          <article class="card cell">
+            <a class="card-content" x-bind:href="unitHref(u)">
+              <span class="cardtop"><b class="letter" x-text="u.label"></b><span class="shape"><svg aria-hidden="true" x-show="!pictureOf(u.type)"><use x-bind:href="shape(u.type)"></use></svg><img alt="" x-show="pictureOf(u.type)" x-bind:src="pictureOf(u.type)"></span></span>
+              <strong x-text="u.name"></strong><small x-text="typeName(u.type)"></small>
+              <progress class="progress is-primary" value="0" x-bind:value="u.count" x-bind:max="u.capacity" aria-hidden="true"></progress>
+              <small x-text="fillText(u)"></small>
+            </a>
+            <footer class="card-footer">
+              <a class="card-footer-item" x-bind:href="printHref(u)" title="Print titlesheet" x-bind:aria-label="says('Print titlesheet for', u)"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#print"></use></svg></span></a>
+              <a class="card-footer-item" x-bind:href="editHref(u)" title="Properties" x-bind:aria-label="says('Modify properties of', u)"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#edit"></use></svg></span></a>
+              <button type="button" class="card-footer-item" title="Delete" x-on:click="deleteUnit(u)" x-bind:aria-label="says('Delete', u)"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#del"></use></svg></span></button>
+            </footer>
+          </article>
+        </template>
+      </div>
+      <div x-show="classic">
+        <table class="table is-striped is-fullwidth is-narrow units">
+          <thead><tr><th>Unit label</th><th>Description</th><th>Discs</th><th>Actions</th></tr></thead>
+          <tbody>
+            <template x-for="u in units" x-bind:key="u.id">
+              <tr>
+                <td class="lab"><a x-bind:href="unitHref(u)" x-text="u.label" x-bind:aria-label="says('Open', u)"></a><span class="shape"><svg aria-hidden="true" x-show="!pictureOf(u.type)"><use x-bind:href="shape(u.type)"></use></svg><img alt="" x-show="pictureOf(u.type)" x-bind:src="pictureOf(u.type)"></span></td>
+                <td><a x-bind:href="unitHref(u)" x-text="u.name"></a><br><span x-text="typeName(u.type)"></span></td>
+                <td class="nowrap" x-text="fillText(u)"></td>
+                <td class="nowrap">
+                  <a class="button is-primary round" x-bind:href="printHref(u)" title="Print titlesheet" x-bind:aria-label="says('Print titlesheet for', u)"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#print"></use></svg></span></a>
+                  <a class="button is-primary round" x-bind:href="editHref(u)" title="Properties" x-bind:aria-label="says('Modify properties of', u)"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#edit"></use></svg></span></a>
+                  <button type="button" class="button is-primary round" title="Delete" x-on:click="deleteUnit(u)" x-bind:aria-label="says('Delete', u)"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#del"></use></svg></span></button>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+        <a class="button is-primary" href="#/properties/new"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#add"></use></svg></span><span>Add storage unit</span></a>
+      </div>
+    </div>
+    <aside class="column tips" x-show="classic">
+      <p>Click a <b>label</b> or a <b>name</b> to see the discs in that unit.</p>
+      <p><b>Print</b> opens the titlesheet of the unit.</p>
+      <p>Under <b>properties</b> you give a unit another name, label or type.</p>
+      <p><b>Delete</b> takes the unit out of your catalog, with the discs in it.</p>
+      <p x-text="totalText"></p>
+    </aside>
+  </div>
+</template>
+
+<!-- ==================== properties ==================== -->
+<template x-if="page === 'properties'">
+  <div class="columns">
+    <form class="column narrowform" x-on:submit.prevent="saveUnit()">
+      <div class="field"><label class="label" for="p-name">Storage unit name</label>
+        <div class="control"><input class="input" id="p-name" required maxlength="80" autocomplete="off" x-model="prop.name" x-init="focusOn($el)"></div></div>
+      <div class="field"><label class="label" for="p-label">Storage unit label</label>
+        <div class="control"><input class="input short" id="p-label" required maxlength="2" pattern="[A-Za-z]{1,2}" autocomplete="off" x-model="prop.label"></div>
+        <p class="help">The letter you write on the discs: A to Z, then AA and so on.</p></div>
+      <div class="field"><label class="label" for="p-type">Type of storage unit</label>
+        <div class="control"><div class="select is-fullwidth"><select id="p-type" x-model="prop.type">
+          <template x-for="t in types" x-bind:key="t.id"><option x-bind:value="t.id" x-bind:selected="t.id === prop.type" x-text="typeChoice(t)"></option></template>
+        </select></div></div>
+        <p class="help"><span x-text="propHolds"></span> <a href="#/model/new">Not in the list? Define your own model.</a></p></div>
+      <span class="shape big"><svg aria-hidden="true" x-show="!pictureOf(prop.type)"><use x-bind:href="shape(prop.type)"></use></svg><img alt="" x-show="pictureOf(prop.type)" x-bind:src="pictureOf(prop.type)"></span>
+      <div class="field" x-show="prop.type === 'custom'"><label class="label" for="p-cap">Number of slots</label>
+        <div class="control"><input class="input short" id="p-cap" type="number" min="1" max="1000" x-model="prop.capacity"></div></div>
+      <div class="buttons"><button class="button is-primary" type="submit" x-text="prop.action"></button><button class="button" type="button" x-on:click="back()">Back</button></div>
+    </form>
+    <aside class="column tips" x-show="classic">
+      <p>The <b>name</b> can be anything. The <b>label</b> is the first part of every disc ID in this unit.</p>
+      <p>The type decides how many slots there are and which titlesheet is printed.</p>
+    </aside>
+  </div>
+</template>
+
+<!-- ==================== one unit ==================== -->
+<template x-if="page === 'unit'">
+  <div class="columns">
+    <div class="column">
+      <div class="buttons">
+        <a class="button is-primary" x-bind:href="printHref(unit)"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#print"></use></svg></span><span>Print titlesheet</span></a>
+        <button type="button" class="button" x-bind:disabled="nextFree === 0" x-on:click="editDisc(nextFree)"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#add"></use></svg></span><span>Add disc</span></button>
+        <button type="button" class="button" x-on:click="openSpace()"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#space"></use></svg></span><span>Add space</span></button>
+        <a class="button" x-bind:href="editHref(unit)"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#edit"></use></svg></span><span>Properties</span></a>
+      </div>
+      <!-- the front of a Selector: one slit per disc and a slider to pick it -->
+      <div class="rail" x-show="modern">
+        <output><b x-text="railId"></b> <span x-text="railText"></span></output>
+        <div class="slits" x-ref="slits" aria-hidden="true"></div>
+        <input type="range" min="1" aria-label="Select a slot" x-bind:max="unit.capacity" x-bind:value="railSlot" x-bind:aria-valuetext="railText" x-on:input="pickSlot($event.target.value)" x-on:change="reveal(railSlot)">
+      </div>
+      <div class="table-container">
+      <table class="table is-striped is-fullwidth is-narrow is-hoverable catalog" x-bind:class="artistClass">
+        <caption><b class="letter" x-text="unit.label"></b> <strong x-text="unit.name"></strong> <span x-text="unitTypeText"></span></caption>
+        <thead><tr>
+          <th class="pick"><input type="checkbox" aria-label="Select all discs" x-bind:checked="allPicked" x-on:change="pickAll($event.target.checked)"></th>
+          <template x-for="c in columns" x-bind:key="c.key"><th x-bind:class="c.cls" x-bind:aria-sort="ariaSort(c.key)"><button type="button" x-text="c.text" x-on:click="sortBy(c.key)"></button></th></template>
+          <th><span class="is-sr-only">Actions</span></th>
+        </tr></thead>
+        <tbody>
+          <template x-for="d in rows" x-bind:key="d.slot">
+            <tr x-bind:id="d.rowId" x-bind:class="rowClass(d)" x-bind:draggable="d.drag" x-on:dragstart="dragRow($event, d)" x-on:dragend="dragEnd()" x-on:dragover="dragOver($event, d)" x-on:dragleave="dragLeave(d)" x-on:drop.prevent="drop(d)">
+              <td class="pick"><input type="checkbox" x-show="!d.empty" x-bind:aria-label="d.pickText" x-bind:checked="isPicked(d.slot)" x-on:click="pick($event, d)"></td>
+              <th scope="row" x-text="d.id"></th>
+              <td class="c-artist"><button type="button" class="link" x-show="d.artist" x-text="d.artist" x-on:click="editDisc(d.slot)"></button></td>
+              <td class="c-title"><button type="button" class="link" x-show="d.name" x-text="d.name" x-on:click="editDisc(d.slot)"></button></td>
+              <td class="c-category" x-text="d.category"></td>
+              <td class="c-subcategory" x-text="d.subcategory"></td>
+              <td class="act"><button type="button" class="button is-primary round" x-bind:title="d.actText" x-bind:aria-label="d.actText" x-on:click="rowAction(d)"><span class="icon"><svg aria-hidden="true"><use x-bind:href="d.actIcon"></use></svg></span></button></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+      </div>
+    </div>
+    <aside class="column desk" x-bind:class="deskClass">
+      <div class="box chosen" x-show="picked.length > 0">
+        <p role="status"><b x-text="pickedText"></b></p>
+        <div class="buttons">
+          <button type="button" class="button is-primary" x-on:click="openMove()">Move</button>
+          <button type="button" class="button" x-on:click="takeOut(picked)">Put on the table</button>
+          <button type="button" class="button" x-on:click="pickAll(false)">Clear</button>
+        </div>
+      </div>
+      <section class="box thetable" aria-labelledby="table-title" x-bind:class="overTable ? 'over' : ''" x-on:dragover="dragOverTable($event)" x-on:dragleave="overTable = false" x-on:drop.prevent="dropOnTable()">
+        <h2 id="table-title" x-text="tableTitle"></h2>
+        <p class="soft hint" x-text="tableHint"></p>
+        <ul>
+          <template x-for="l in table" x-bind:key="l.id">
+            <li draggable="true" x-bind:class="looseClass(l)" x-on:dragstart="dragLoose($event, l)" x-on:dragend="dragEnd()">
+              <button type="button" class="name" x-bind:aria-pressed="isHeld(l)" x-on:click="hold(l.id)"><span x-text="looseName(l)"></span> <small x-text="looseFrom(l)"></small></button>
+              <button type="button" class="delete is-small" x-bind:aria-label="'Remove ' + looseName(l)" x-on:click="deleteLoose(l)"></button>
+            </li>
+          </template>
+        </ul>
+      </section>
+      <div class="tips" x-show="classic">
+      <p>An empty slot has an <b>add</b> button. Use it to put in a disc.</p>
+      <p>Something wrong in the list? Click the <b>title</b> or the <b>artist/author</b> and correct it.</p>
+      <p><b>Print</b> opens the titlesheet with these titles.</p>
+      <p>A click on a <b>column title</b> sorts the list by it. A second click turns it around.</p>
+      <p>Drag a row to an <b>empty slot</b> to give the disc that place. No empty slot there? Click <b>add space</b>.</p>
+      <p>Discs that belong in another unit: tick them and click <b>move</b>, or put them on <b>the table</b> first.</p>
+      <p><b>Delete</b> empties a slot.</p>
+      <label for="other">Go to <b>another unit</b>:</label>
+      <div class="select is-small is-fullwidth"><select id="other" x-on:change="openUnit($event.target.value)">
+        <template x-for="u in units" x-bind:key="u.id"><option x-bind:value="u.id" x-bind:selected="u.id === unit.id" x-text="unitText(u)"></option></template>
+      </select></div>
+      </div>
+    </aside>
+  </div>
+</template>
+
+<!-- ==================== library ==================== -->
+<template x-if="browsing">
+  <div class="collection">
+    <div class="listpane">
+      <div class="letters" role="group" aria-label="First letter">
+        <template x-for="l in letters" x-bind:key="l.key"><button type="button" x-text="l.text" x-bind:disabled="l.none" x-bind:aria-pressed="l.key === libLetter" x-on:click="pickLetter(l.key)"></button></template>
+      </div>
+      <div class="toolbar">
+        <button type="button" class="button is-small folderbutton" x-bind:aria-expanded="foldersOpen" x-on:click="foldersOpen = !foldersOpen"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#folder"></use></svg></span><span x-text="folderName"></span></button>
+        <input class="input is-small" id="lib-find" type="search" placeholder="Search your discs" aria-label="Search your discs" x-model="libText" x-on:input.debounce.80ms="drawLibrary()">
+        <div class="buttons has-addons views" role="group" aria-label="View">
+          <template x-for="v in views" x-bind:key="v.id"><button type="button" class="button is-small" x-bind:title="v.name" x-bind:aria-label="v.name" x-bind:aria-pressed="v.id === view.shape" x-on:click="setView('shape', v.id)"><span class="icon"><svg aria-hidden="true"><use x-bind:href="v.icon"></use></svg></span></button></template>
+        </div>
+        <input type="range" min="90" max="240" step="10" aria-label="Cover size" x-show="view.shape === 'covers'" x-bind:value="view.size" x-on:input="sizeCovers($event.target.value)" x-on:change="setView('size', $event.target.valueAsNumber)">
+        <div class="select is-small"><select aria-label="Sort by" x-on:change="sortWith($event.target.value)">
+          <template x-for="c in sorts" x-bind:key="c.key"><option x-bind:value="c.key" x-bind:selected="c.key === sortKey" x-text="c.text"></option></template>
+        </select></div>
+        <button type="button" class="button is-small" x-on:click="sortBy(sortKey)" x-bind:title="sortTitle" x-bind:aria-label="sortTitle" x-text="sortSign"></button>
+        <label class="checkbox"><input type="checkbox" x-model="libDuplicates" x-on:change="drawLibrary()"> Duplicates</label>
+        <span class="tag is-rounded" role="status" x-text="libInfo"></span>
+      </div>
+      <ul class="items" x-ref="items" x-bind:style="coverStyle" x-bind:data-shape="view.shape" x-on:keydown="moveChoice($event)">
+        <template x-for="d in rows" x-bind:key="d.key">
+          <li><button type="button" class="item" x-bind:data-key="d.key" x-bind:aria-pressed="d.key === chosenKey" x-on:click="choose(d)" x-on:dblclick="editChosen()">
+            <span class="cover" x-bind:class="d.look"><img alt="" loading="lazy" x-show="d.cover" x-bind:src="d.cover"><span x-show="!d.cover" x-text="d.name"></span></span>
+            <span class="t"><span x-text="d.name"></span><small class="note" x-show="d.note" x-text="d.note"></small></span><span class="by" x-text="d.by"></span><span class="y" x-text="d.year"></span><span class="c" x-text="d.category"></span><b class="i" x-text="d.id"></b>
+          </button></li>
+        </template>
+      </ul>
+      <p class="none" x-show="rows.length === 0" x-text="libEmpty"></p>
+      <button type="button" class="plus" title="Add a disc" aria-label="Add a disc" x-on:click="addHere()"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#add"></use></svg></span></button>
+    </div>
+    <aside class="details" aria-label="Details" x-bind:class="chosen ? 'open' : ''">
+      <p class="none" x-show="!chosen">Choose a disc to see more about it.</p>
+      <template x-if="chosen">
+        <div>
+          <div class="toolbar">
+            <button type="button" class="button is-small" x-show="!chosen.loose" x-on:click="editChosen()"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#edit"></use></svg></span><span>Modify</span></button>
+            <button type="button" class="button is-small" x-on:click="lookUpChosen()"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#search"></use></svg></span><span>Look up</span></button>
+            <button type="button" class="button is-small" x-show="info" x-on:click="unlinkChosen()">Remove link</button>
+            <button type="button" class="delete" aria-label="Close details" x-on:click="chosen = null"></button>
+          </div>
+          <h2 x-text="chosen.name"></h2>
+          <img class="big" alt="Cover" x-show="chosen.cover" x-bind:src="chosen.cover">
+          <p class="line" x-text="aboutLine"></p>
+          <p class="line" x-show="infoLine" x-text="infoLine"></p>
+          <p><a class="place" x-bind:href="chosen.href" title="Show in the storage unit"><b x-text="chosen.id"></b> <span x-text="chosen.place"></span></a></p>
+          <p class="line" x-text="kindLine"></p>
+          <p x-show="chosen.notes" x-text="chosen.notes"></p>
+          <template x-if="info">
+            <div>
+              <p class="about" x-text="info.about"></p>
+              <h3 x-show="info.tracks">Tracks</h3>
+              <ol class="tracks"><template x-for="t in tracks" x-bind:key="t.i"><li><span x-text="t.position"></span><span x-text="t.title"></span><span x-text="t.length"></span></li></template></ol>
+              <h3 x-show="info.cast">Cast</h3>
+              <ul class="cast"><template x-for="p in cast" x-bind:key="p.i"><li><span x-text="p.name"></span><span x-text="p.role"></span></li></template></ul>
+              <p class="help"><a target="_blank" rel="noopener" x-bind:href="info.url" x-text="sourceText"></a></p>
+            </div>
+          </template>
+        </div>
+      </template>
+    </aside>
+  </div>
+</template>
+<template x-if="tableLibrary">
+  <div class="columns">
+    <div class="column">
+      <div class="field is-grouped is-grouped-multiline filters">
+        <div class="control is-expanded"><input class="input" type="search" placeholder="Title, artist, category, notes, unit or ID" aria-label="Search the library" x-model="libText" x-on:input.debounce.80ms="drawLibrary()" x-init="focusOn($el)"></div>
+        <div class="control"><div class="select"><select aria-label="Category" x-model="libCategory" x-on:change="drawLibrary()">
+          <option value="">All categories</option>
+          <template x-for="c in categoryNames" x-bind:key="c"><option x-bind:value="c" x-text="c"></option></template>
+        </select></div></div>
+        <div class="control"><label class="checkbox"><input type="checkbox" x-model="libDuplicates" x-on:change="drawLibrary()"> Possible duplicates</label></div>
+      </div>
+      <p class="block soft" role="status" x-text="libInfo"></p>
+      <div class="table-container" x-show="rows.length > 0">
+      <table class="table is-striped is-fullwidth is-narrow is-hoverable catalog" x-bind:class="artistClass">
+        <thead><tr><template x-for="c in columns" x-bind:key="c.key"><th x-bind:class="c.cls" x-bind:aria-sort="ariaSort(c.key)"><button type="button" x-text="c.text" x-on:click="sortBy(c.key)"></button></th></template></tr></thead>
+        <tbody>
+          <template x-for="d in rows" x-bind:key="d.key">
+            <tr>
+              <th scope="row"><a x-bind:href="d.href" x-bind:title="d.place" x-text="d.id"></a></th>
+              <td class="c-artist" x-text="d.artist"></td>
+              <td class="c-title"><a x-bind:href="d.href" x-text="d.name"></a><small class="note" x-show="d.note" x-text="d.note"></small></td>
+              <td class="c-category" x-text="d.category"></td>
+              <td class="c-subcategory" x-text="d.subcategory"></td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+      </div>
+      <p x-show="rows.length === 0" x-text="libEmpty"></p>
+    </div>
+    <aside class="column tips" x-show="classic">
+      <p>This is every disc in all your storage units.</p>
+      <p>The search looks in every field. Put a phrase in <b>"quotes"</b>, and a <b>minus</b> before a word you do not want.</p>
+      <p>Click a <b>disc ID</b> or <b>title</b> to see it in its storage unit.</p>
+      <p>Tick <b>possible duplicates</b> to find titles you have more than once.</p>
+    </aside>
+  </div>
+</template>
+
+<!-- ==================== print ==================== -->
+<template x-if="page === 'print'">
+  <div class="columns">
+    <form class="column printform" x-on:submit.prevent>
+      <div class="buttons">
+        <button type="button" class="button is-primary" x-on:click="printSheet()"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#print"></use></svg></span><span>Print titlesheet</span></button>
+        <a class="button" x-bind:href="unitHref(unit)">Back</a>
+      </div>
+      <div class="field"><label class="label" for="o-layout">Titlesheet</label>
+        <div class="control"><div class="select is-fullwidth"><select id="o-layout" x-on:change="setPrint('layout', $event.target.value)">
+          <template x-for="l in layouts" x-bind:key="l.id"><option x-bind:value="l.id" x-bind:selected="l.id === print.layout" x-text="l.name"></option></template>
+        </select></div></div>
+        <p class="help" x-text="sizeText"></p></div>
+      <fieldset class="field"><legend class="label">Design</legend>
+        <div class="designs">
+          <template x-for="d in designs" x-bind:key="d.id">
+            <label x-bind:title="d.name"><input type="radio" name="design" x-bind:value="d.id" x-bind:checked="d.id === print.design" x-on:change="setPrint('design', d.id)"><i class="swatch" x-bind:class="swatchClass(d)" x-bind:style="swatchStyle(d)"></i><span x-text="d.name"></span></label>
+          </template>
+        </div>
+      </fieldset>
+      <div class="field"><label class="label" for="o-paper">Paper</label>
+        <div class="control"><div class="select is-fullwidth"><select id="o-paper" x-on:change="setPrint('paper', $event.target.value)">
+          <template x-for="p in papers" x-bind:key="p.id"><option x-bind:value="p.id" x-bind:selected="p.id === print.paper" x-text="p.name"></option></template>
+        </select></div></div>
+        <p class="help">Wide sheets are split in two parts when the paper is too short.</p></div>
+      <div class="field"><label class="label" for="o-order">Order</label>
+        <div class="control"><div class="select is-fullwidth"><select id="o-order" x-on:change="setPrint('order', $event.target.value)">
+          <template x-for="o in orders" x-bind:key="o.id"><option x-bind:value="o.id" x-bind:selected="o.id === print.order" x-text="o.name"></option></template>
+        </select></div></div></div>
+      <div class="field"><label class="checkbox"><input type="checkbox" x-bind:checked="print.titleFirst" x-on:change="setPrint('titleFirst', $event.target.checked)"> Print as "Title - Artist"</label></div>
+      <div class="field"><label class="checkbox"><input type="checkbox" x-bind:checked="print.fullId" x-on:change="setPrint('fullId', $event.target.checked)"> <span x-text="fullIdText"></span></label></div>
+      <details>
+        <summary>Titlesheet scaling tool</summary>
+        <p>If the printed sheet is slightly too small or too big, print the test page and measure its rulers from 0 to 150.</p>
+        <button type="button" class="button is-small" x-on:click="printRuler()">Print test page</button>
+        <div class="pair">
+          <div class="field"><label class="label" for="o-sx">Horizontal ruler, mm</label><input class="input" id="o-sx" type="number" min="101" max="299" step="0.5" x-bind:value="measured('sx')" x-on:change="setMeasured('sx', $event.target)"></div>
+          <div class="field"><label class="label" for="o-sy">Vertical ruler, mm</label><input class="input" id="o-sy" type="number" min="101" max="299" step="0.5" x-bind:value="measured('sy')" x-on:change="setMeasured('sy', $event.target)"></div>
+        </div>
+        <p>Move the print on the paper, for example to line up with a blank sheet:</p>
+        <div class="pair">
+          <div class="field"><label class="label" for="o-ox">Right, mm</label><input class="input" id="o-ox" type="number" min="-50" max="50" step="0.5" x-bind:value="print.ox" x-on:change="setOffset('ox', $event.target)"></div>
+          <div class="field"><label class="label" for="o-oy">Down, mm</label><input class="input" id="o-oy" type="number" min="-50" max="50" step="0.5" x-bind:value="print.oy" x-on:change="setOffset('oy', $event.target)"></div>
+        </div>
+      </details>
+    </form>
+    <div class="column">
+      <div class="notification is-warning is-light" x-show="estimated" x-text="estimateText"></div>
+      <div x-effect="drawPreview($el)"></div>
+      <p class="help">In the print window choose the same paper size, landscape or portrait as shown, no margins and 100 % / actual size. Turn on background graphics if the colours are missing.</p>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== import and export ==================== -->
+<template x-if="page === 'transfer'">
+  <div class="columns">
+    <div class="column">
+      <section class="block">
+        <h2 class="title is-5">Import</h2>
+        <div class="file is-boxed drop" x-bind:class="dropClass" x-on:dragover.prevent="dropping = true" x-on:dragleave="dropping = false" x-on:drop.prevent="dropFile($event)">
+          <label class="file-label">
+            <input class="file-input" type="file" accept=".html,.htm,.pdf,.csv,.tsv,.txt,.xls" aria-label="File to import" x-on:change="chooseFile($event.target)">
+            <span class="file-cta"><span class="file-icon"><svg aria-hidden="true"><use href="icons.svg#save"></use></svg></span><span class="file-label"><b>Drop your Disc Library here</b> or click to choose it (HTML, PDF or CSV)</span></span>
+          </label>
+        </div>
+        <p class="block soft" x-show="reading" x-text="readingText"></p>
+        <template x-if="found">
+          <div aria-live="polite">
+            <h3 class="title is-6" x-text="foundTitle"></h3>
+            <div class="tags are-medium"><template x-for="s in stats" x-bind:key="s.text"><span class="tag" x-bind:class="s.cls"><b x-text="s.n"></b>&nbsp;<span x-text="s.text"></span></span></template></div>
+            <div class="field" x-show="canOverwrite"><label class="checkbox"><input type="checkbox" x-bind:checked="impOptions.overwrite" x-on:change="impSet('overwrite', $event.target.checked)"> Replace discs that differ with the ones in this file</label></div>
+            <div class="field" x-show="hasNewUnits">
+              <p class="block">The file does not say which model each storage unit is. Choose it here so the right titlesheet is printed. You can change it later.</p>
+              <label class="label" for="i-type">Type for all new units</label>
+              <div class="control"><div class="select"><select id="i-type" x-on:change="impDefault($event.target.value)">
+                <option value="">Choose for me</option>
+                <template x-for="t in types" x-bind:key="t.id"><option x-bind:value="t.id" x-bind:selected="t.id === impOptions.defaultType" x-text="typeChoice(t)"></option></template>
+              </select></div></div>
+            </div>
+            <div class="table-container"><table class="table is-striped is-fullwidth is-narrow">
+              <thead><tr><th>Label</th><th>Name</th><th>Type</th><th>Discs</th></tr></thead>
+              <tbody><template x-for="u in found.units" x-bind:key="u.label"><tr>
+                <th scope="row" x-text="u.label"></th>
+                <td><input class="input is-small" maxlength="80" x-show="u.new" x-bind:value="u.name" x-bind:aria-label="unitField('Name', u)" x-on:change="impName(u.label, $event.target.value)"><span x-show="!u.new" x-text="existing(u)"></span></td>
+                <td><div class="select is-small" x-show="u.new"><select x-bind:aria-label="unitField('Type', u)" x-on:change="impType(u.label, $event.target.value)">
+                  <template x-for="t in types" x-bind:key="t.id"><option x-bind:value="t.id" x-bind:selected="t.id === u.type" x-text="typeChoice(t)"></option></template>
+                </select></div><span x-show="!u.new" x-text="typeName(u.type)"></span></td>
+                <td class="nowrap" x-text="rowsText(u)"></td>
+              </tr></template></tbody>
+            </table></div>
+            <details open x-show="found.problems.length > 0"><summary>Rows with a problem, not imported</summary><ul class="problems"><template x-for="p in problems" x-bind:key="p"><li x-text="p"></li></template></ul></details>
+            <details x-bind:open="nothingFound"><summary>Columns in the file</summary>
+              <div class="mapping"><template x-for="f in fields" x-bind:key="f.key"><div class="field">
+                <label class="label" x-bind:for="f.inputId" x-text="f.text"></label>
+                <div class="select is-small is-fullwidth"><select x-bind:id="f.inputId" x-on:change="impMap(f.key, $event.target.value)">
+                  <template x-for="c in fileColumns" x-bind:key="c.i"><option x-bind:value="c.i" x-bind:selected="isMapped(f.key, c.i)" x-text="c.text"></option></template>
+                </select></div></div></template></div>
+              <div class="table-container"><table class="table is-narrow is-fullwidth"><thead><tr><template x-for="c in sampleHead" x-bind:key="c.i"><th x-text="c.text"></th></template></tr></thead>
+                <tbody><template x-for="r in sampleRows" x-bind:key="r.i"><tr><template x-for="c in r.cells" x-bind:key="c.i"><td x-text="c.text"></td></template></tr></template></tbody></table></div>
+            </details>
+            <div class="buttons"><button type="button" class="button is-primary" x-bind:disabled="foundCount === 0" x-on:click="importNow()"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#save"></use></svg></span><span x-text="importText"></span></button><button type="button" class="button" x-on:click="clearImport()">Cancel</button></div>
+          </div>
+        </template>
+      </section>
+      <section class="block">
+        <h2 class="title is-5">Export</h2>
+        <p class="block">Save your whole catalog as a CSV file. It opens in Excel or Numbers, and you can import it here again.</p>
+        <a class="button is-primary" href="export.csv" download><span class="icon"><svg aria-hidden="true"><use href="icons.svg#save"></use></svg></span><span>Export catalog</span></a>
+      </section>
+      <section class="block">
+        <h2 class="title is-5">Complete backup</h2>
+        <p class="block">The CSV file has your discs. This ZIP file has everything: discs, your own models with their pictures, covers, categories and settings. Unpack it and you have a catalog folder that you can open, here or on another computer.</p>
+        <a class="button" href="backup.zip" download><span class="icon"><svg aria-hidden="true"><use href="icons.svg#save"></use></svg></span><span>Save backup</span></a>
+      </section>
+      <section class="block">
+        <h2 class="title is-5">For your phone</h2>
+        <p class="block">One HTML file with all your discs and its own search. Send it to your phone and open it in the browser there. It needs no internet, and nothing can be changed in it.</p>
+        <div class="field"><label class="checkbox"><input type="checkbox" x-model="phoneCovers"> With small covers, which makes the file larger</label></div>
+        <a class="button" x-bind:href="phoneHref" download><span class="icon"><svg aria-hidden="true"><use href="icons.svg#save"></use></svg></span><span>Save phone file</span></a>
+      </section>
+    </div>
+    <aside class="column tips" x-show="classic">
+      <p>You can import the <b>Disc Library</b> from MyDiscgear or Discware Online, saved as a web page (.html) or printed to a <b>PDF</b>. Both give the same result.</p>
+      <p>A <b>CSV</b> or tab-separated list from a spreadsheet works too. The disc ID, such as A01, tells the storage unit and slot.</p>
+      <p>Nothing is stored until you have seen the result and click <b>import</b>.</p>
+    </aside>
+  </div>
+</template>
+
+<!-- ==================== set up: models ==================== -->
+<template x-if="setupPage">
+  <nav class="tabs" aria-label="Set up"><ul>
+    <li x-bind:class="page === 'models' ? 'is-active' : ''"><a href="#/models">Your own models</a></li>
+    <li x-bind:class="page === 'categories' ? 'is-active' : ''"><a href="#/categories">Categories</a></li>
+    <li x-bind:class="page === 'sources' ? 'is-active' : ''"><a href="#/sources">Online sources</a></li>
+    <li x-bind:class="page === 'catalog' ? 'is-active' : ''"><a href="#/catalog">Catalog folder</a></li>
+  </ul></nav>
+</template>
+
+<!-- ==================== the catalog folder; also the first page ever ==================== -->
+<template x-if="page === 'catalog'">
+  <div class="narrowpage">
+    <p class="block" x-show="!isOpen">Your discs are kept in a <b>catalog</b>: an ordinary folder on this computer, with the database and your own models in it. Create one to begin, or open one you have.</p>
+    <p class="notification is-danger is-light" role="alert" x-show="catalog.problem" x-text="catalog.problem"></p>
+    <div class="box" x-show="isOpen">
+      <strong x-text="openName"></strong><br><span class="path" x-text="openPath"></span>
+      <p class="help">The file discs.db has your discs, categories and settings. The folder models has your own models and their pictures, and covers has the covers that were looked up.</p>
+    </div>
+    <p class="block" x-show="!local">The program can be reached from other computers, so the catalog can only be chosen when you start it: give the folder on the command line.</p>
+    <div x-show="local">
+      <form class="block" x-on:submit.prevent="createCatalog()">
+        <h2 class="title is-5" x-text="createHeading"></h2>
+        <div class="field"><label class="label" for="k-name">Name</label><input class="input" id="k-name" maxlength="100" required autocomplete="off" x-model="newCatalog.name"></div>
+        <div class="field"><label class="label" for="k-in">In the folder</label>
+          <div class="field has-addons">
+            <div class="control is-expanded"><input class="input" id="k-in" required autocomplete="off" spellcheck="false" x-model="newCatalog.folder"></div>
+            <div class="control"><button type="button" class="button" x-on:click="chooseParent()">Choose…</button></div>
+          </div></div>
+        <button type="submit" class="button is-primary"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#add"></use></svg></span><span>Create catalog</span></button>
+      </form>
+      <section class="block">
+        <h2 class="title is-5" x-text="openHeading"></h2>
+        <ul class="recent">
+          <template x-for="f in otherCatalogs" x-bind:key="f.path">
+            <li><span class="about"><strong x-text="f.name"></strong><br><small class="path" x-text="f.path"></small></span>
+              <button type="button" class="button is-small" x-show="f.catalog" x-on:click="openCatalog(f.path)" x-bind:aria-label="says('Open', f)">Open</button>
+              <small class="soft" x-show="!f.catalog">not there now</small>
+              <button type="button" class="delete is-small" title="Take off this list" x-bind:aria-label="says('Take off this list:', f)" x-on:click="forgetCatalog(f.path)"></button></li>
+          </template>
+        </ul>
+        <button type="button" class="button" x-on:click="chooseCatalog()"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#folder"></use></svg></span><span>Open a folder…</span></button>
+      </section>
+    </div>
+  </div>
+</template>
+
+<template x-if="page === 'models'">
+  <div>
+    <div class="notification is-warning is-light" x-show="badModels.length > 0"><p>These files in the folder models cannot be used:</p><ul class="problems"><template x-for="b in badModels" x-bind:key="b"><li x-text="b"></li></template></ul></div>
+    <p class="block" x-show="noModels">Is your storage unit not in the list of models? Define it here with its own sheet size, columns and number of discs.</p>
+    <ul class="models">
+      <template x-for="m in models" x-bind:key="m.id">
+        <li class="box">
+          <span class="shape"><svg aria-hidden="true" x-show="!pictureOf(modelType(m))"><use x-bind:href="shape(modelType(m))"></use></svg><img alt="" x-show="pictureOf(modelType(m))" x-bind:src="pictureOf(modelType(m))"></span>
+          <div class="about"><a x-bind:href="modelHref(m)"><strong x-text="m.name"></strong></a><br><span x-text="modelText(m)"></span><br><small class="soft" x-text="modelUnits(m)"></small></div>
+          <a class="button is-primary round" x-bind:href="modelHref(m)" title="Change" x-bind:aria-label="says('Change', m)"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#edit"></use></svg></span></a>
+          <button type="button" class="button is-primary round" title="Delete" x-on:click="deleteModel(m)" x-bind:aria-label="says('Delete', m)"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#del"></use></svg></span></button>
+        </li>
+      </template>
+    </ul>
+    <a class="button is-primary" href="#/model/new"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#add"></use></svg></span><span>Define a model</span></a>
+  </div>
+</template>
+
+<template x-if="page === 'model'">
+  <div class="columns">
+    <form class="column printform" x-on:submit.prevent="saveModel()" x-on:input.debounce.300ms="previewModel()">
+      <div class="field"><label class="label" for="b-name">Name of the model</label><input class="input" id="b-name" required maxlength="80" autocomplete="off" x-model="model.name" x-init="focusOn($el)"></div>
+      <div class="field"><label class="label" for="b-from">Start with the measurements of</label>
+        <div class="select is-fullwidth"><select id="b-from" x-on:change="startFrom($event.target.value)"><option value="">(choose, if one is close)</option>
+          <template x-for="t in types" x-bind:key="t.id"><option x-bind:value="t.id" x-text="t.name"></option></template>
+        </select></div></div>
+      <div class="field"><label class="label" for="b-cap">Number of discs in total</label><input class="input short" id="b-cap" type="number" min="1" max="1000" required x-model="model.capacity"></div>
+      <div class="pair">
+        <div class="field"><label class="label" for="b-w">Sheet width, mm</label><input class="input" id="b-w" type="number" min="40" max="420" step="0.1" required x-model="model.w"></div>
+        <div class="field"><label class="label" for="b-h">Sheet height, mm</label><input class="input" id="b-h" type="number" min="40" max="420" step="0.1" required x-model="model.h"></div>
+      </div>
+      <div class="pair">
+        <div class="field"><label class="label" for="b-cols">Columns on a sheet</label><input class="input" id="b-cols" type="number" min="1" max="10" required x-model="model.cols"></div>
+        <div class="field"><label class="label" for="b-pages">Discs divided over</label><div class="select is-fullwidth"><select id="b-pages" x-model.number="model.pages">
+          <option value="1">1 page</option><option value="2">2 pages</option><option value="3">3 pages</option><option value="4">4 pages</option><option value="5">5 pages</option><option value="6">6 pages</option><option value="8">8 pages</option><option value="10">10 pages</option><option value="12">12 pages</option><option value="16">16 pages</option><option value="20">20 pages</option>
+        </select></div></div>
+      </div>
+      <p class="help" x-text="modelRows"></p>
+      <div class="field" x-show="severalPages"><label class="checkbox"><input type="checkbox" x-model="model.overview"> Also an overview with all discs on one page</label></div>
+      <div class="field"><label class="label" for="b-color">Colour of the frame</label><input class="colour" id="b-color" type="color" x-model="model.color"></div>
+      <div class="field"><span class="label">Picture</span>
+        <span class="shape big"><svg aria-hidden="true" x-show="!model.shown"><use href="icons.svg#shape-box"></use></svg><img alt="Your picture" x-show="model.shown" x-bind:src="model.shown"></span>
+        <div class="buttons">
+          <label class="button is-small pickfile"><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" x-on:change="choosePicture($event.target)"><span>Choose a picture</span></label>
+          <button type="button" class="button is-small" x-show="model.shown" x-on:click="removePicture()">Remove picture</button>
+        </div>
+        <p class="help">640 × 400 pixels is best. Any other picture is scaled to fit that size.</p></div>
+      <div class="buttons"><button class="button is-primary" type="submit" x-text="modelAction"></button><button class="button" type="button" x-on:click="back()">Back</button></div>
+    </form>
+    <div class="column">
+      <div x-effect="drawPreview($el)"></div>
+      <p class="help">This is how the titlesheet will be printed, on the smallest paper it fits. Measure the old sheet in your storage unit for the right size.</p>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== set up: categories ==================== -->
+<template x-if="page === 'categories'">
+  <div class="columns">
+    <div class="column catlist menu">
+      <ul class="menu-list">
+        <template x-for="c in categories" x-bind:key="c.id">
+          <li><button type="button" x-bind:class="catClass(c)" x-bind:aria-current="catCurrent(c)" x-on:click="pickCategory(c)"><span x-text="c.name"></span><small x-text="catNote(c)"></small></button></li>
+        </template>
+      </ul>
+      <form class="field has-addons" x-on:submit.prevent="addCategory()">
+        <div class="control is-expanded"><input class="input is-small" placeholder="New category" aria-label="New category" maxlength="200" required autocomplete="off" x-model="newCategory"></div>
+        <div class="control"><button class="button is-small is-primary" type="submit">Add</button></div>
+      </form>
+    </div>
+    <div class="column">
+      <div x-show="cat.id">
+        <form class="block" x-on:submit.prevent="saveCategory()">
+          <div class="pair">
+            <div class="field"><label class="label" for="c-name">Category</label><input class="input" id="c-name" maxlength="200" required autocomplete="off" x-model="cat.name"></div>
+            <div class="field"><label class="label" for="c-same">Sub-categories</label><div class="select is-fullwidth"><select id="c-same" x-model.number="cat.sameAs">
+              <option value="0">Its own list</option>
+              <template x-for="c in catTargets" x-bind:key="c.id"><option x-bind:value="c.id" x-bind:selected="isCatLink(c)" x-text="'Same as ' + c.name"></option></template>
+            </select></div></div>
+          </div>
+          <p class="help" x-text="catUse"></p>
+          <div class="buttons">
+            <button type="submit" class="button is-primary">Update</button>
+            <button type="button" class="button" x-on:click="deleteCategory()">Delete</button>
+            <button type="button" class="button" x-show="cat.original" x-on:click="restoreCategory()" x-text="restoreText"></button>
+          </div>
+        </form>
+        <h2 class="title is-5" x-text="subHeading"></h2>
+        <p class="block soft" x-show="subNote" x-text="subNote"></p>
+        <ul class="subs">
+          <template x-for="s in cat.subs" x-bind:key="s.id">
+            <li><button type="button" class="link" title="Rename" x-text="s.name" x-on:click="renameSub(s)"></button><button type="button" class="delete is-small" x-bind:aria-label="says('Delete', s)" x-on:click="deleteSub(s)"></button></li>
+          </template>
+        </ul>
+        <form class="field has-addons addsub" x-on:submit.prevent="addSub()">
+          <div class="control"><input class="input" placeholder="New sub-category" aria-label="New sub-category" maxlength="200" required autocomplete="off" x-model="newSub"></div>
+          <div class="control"><button class="button is-primary" type="submit">Add</button></div>
+        </form>
+      </div>
+      <section class="block" x-show="unlisted.length > 0">
+        <h2 class="title is-5">Used by your discs, but not in the list</h2>
+        <p class="block soft">Click one to add it to the list.</p>
+        <div class="buttons"><template x-for="u in unlisted" x-bind:key="u.key"><button type="button" class="button is-small" x-text="u.text" x-on:click="listIt(u)"></button></template></div>
+      </section>
+      <section class="block">
+        <h2 class="title is-5">Original categories</h2>
+        <p class="block">Bring back only what is missing, and keep what you added. Or restore the factory defaults, which removes what you added. Your discs are not changed.</p>
+        <div class="buttons"><button type="button" class="button" x-on:click="restoreMissing()">Bring back missing</button><button type="button" class="button" x-on:click="resetCategories()">Restore factory defaults</button></div>
+      </section>
+    </div>
+  </div>
+</template>
+
+<!-- ==================== set up: online sources ==================== -->
+<template x-if="page === 'sources'">
+  <div class="narrowpage">
+    <p class="block">Covers, descriptions, cast and track lists can come from these web sites. Each needs a free key of your own. Only the titles you look up are sent to them.</p>
+    <template x-for="s in sourceList" x-bind:key="s.id">
+      <section class="box">
+        <h2 class="title is-5"><span x-text="s.name"></span> <span class="tag" x-bind:class="s.set ? 'is-success is-light' : ''" x-text="s.set ? 'Key saved' : 'No key'"></span></h2>
+        <p class="block"><span x-text="s.what"></span> <a target="_blank" rel="noopener" x-bind:href="s.url" x-text="s.where"></a></p>
+        <form x-show="local" x-on:submit.prevent="saveKeys(s)">
+          <template x-for="f in s.fields" x-bind:key="f.id">
+            <div class="field"><label class="label" x-bind:for="f.id" x-text="f.text"></label><input class="input" type="password" autocomplete="off" spellcheck="false" x-bind:id="f.id" x-model="newKeys[f.id]"></div>
+          </template>
+          <div class="buttons">
+            <button type="submit" class="button is-primary" x-bind:class="testing === s.id ? 'is-loading' : ''">Save and test</button>
+            <button type="button" class="button" x-show="s.set" x-on:click="dropKeys(s)">Remove key</button>
+            <button type="button" class="button" x-on:click="forgetSource(s)" x-text="'Remove all data from ' + s.name"></button>
+          </div>
+        </form>
+        <p class="help credit"><template x-if="s.logo"><img x-bind:src="s.logo" x-bind:alt="s.name"></template><span x-text="s.notice"></span></p>
+      </section>
+    </template>
+    <p class="help block" x-show="!local">Keys can only be entered on the computer where the program runs.</p>
+    <p class="help block" x-show="local">The keys are kept in your own settings on this computer. They are not in the catalog folder, a backup or an export.</p>
+    <section class="block">
+      <h2 class="title is-5">Look up all discs</h2>
+      <p class="block" x-text="batchText"></p>
+      <progress class="progress is-primary" value="0" x-show="batch.running" x-bind:value="batch.done" x-bind:max="batch.total" aria-label="Looked up"></progress>
+      <div class="buttons">
+        <button type="button" class="button is-primary" x-show="!batch.running" x-bind:disabled="batch.total === 0" x-on:click="lookUpAll()">Look up all</button>
+        <button type="button" class="button" x-show="batch.running" x-on:click="batch.stop = true">Stop</button>
+      </div>
+      <div x-show="batch.unclear.length > 0">
+        <h3 class="title is-6">Not sure about these</h3>
+        <p class="block soft">There was no title that matches exactly, or more than one. Click a disc to choose.</p>
+        <ul class="unclear"><template x-for="t in batch.unclear" x-bind:key="t.key"><li><button type="button" class="link" x-text="t.name" x-on:click="lookUpUnclear(t)"></button> <small class="soft" x-text="unclearText(t)"></small></li></template></ul>
+      </div>
+    </section>
+  </div>
+</template>
+
+<!-- ==================== help ==================== -->
+<template x-if="page === 'help'">
+  <div class="content prose">
+    <h2>How does the numbering work?</h2>
+    <p>Every storage unit has a letter and every slot a number. Write that ID, such as A07, on the clear centre ring of the disc and put it in slot 7 of unit A.</p>
+    <h2>How do I move discs?</h2>
+    <p>A disc only goes into an empty slot, as in the real unit. Drag its row there, or tick one or more discs and choose Move. If there is no empty slot in the right place, Add space shifts the discs to the left or right, as long as the unit has empty slots on that side.</p>
+    <p>You can also put discs on the table, open another storage unit and drag them in one at a time. The table is kept until you empty it, and it is part of the export.</p>
+    <p>A moved disc gets a new number. Change it on the disc and print a new titlesheet.</p>
+    <h2>My titlesheet is the wrong size</h2>
+    <p>Printers and browsers often shrink a page to fit. Choose 100 % or actual size and no margins in the print window. If it is still off, use the scaling tool on the print page.</p>
+    <h2>Which titlesheet fits my unit?</h2>
+    <p>The print page shows the size of every titlesheet. Compare it with the old sheet in your unit. Some units offer more than one, such as the sheets that owners on r/discgear made.</p>
+    <h2>My storage unit is not in the list</h2>
+    <p>Choose Set up, Your own models. Enter how many discs it holds, the size of the sheet, the columns, and whether the discs are divided over several pages. You can add a photo of it as well. Then choose the model in the properties of a storage unit.</p>
+    <h2>Can I change the categories?</h2>
+    <p>Yes, in Set up, Categories. Add your own, rename them, or let one category use the sub-categories of another, as Blu-ray does with DVD. You can always restore the original list. That never changes your discs.</p>
+    <h2>Where do covers and descriptions come from?</h2>
+    <p>From TMDB for films and series, and from Discogs for music. Enter your own keys in Set up, Online sources. Then use Look up on one disc, or look up all of them. What you wrote yourself is never changed unless you ask for it. What came from these sites is removed after six months, and you can fetch it again.</p>
+    <h2>Can I see my discs on my phone?</h2>
+    <p>Save the phone file under Import / export and send it to your phone. It is a copy from that day, so save a new one now and then.</p>
+    <h2>I do not have legal size paper</h2>
+    <p>The original sheets for the Selector 100FX are longer than A4. Print on A3, or on A4 in two parts that meet between two columns.</p>
+    <h2>I still have blank Discgear titlesheets</h2>
+    <p>Choose the design "Text only". It prints the titles at the original positions without the frame. Try it on plain paper first and hold it against the blank sheet.</p>
+    <h2>Where is my catalog?</h2>
+    <p>On this computer only, in a folder you choose. Set up, Catalog folder shows where it is, and lets you create or open another one. You can copy or move the folder when the program is not running. Save a complete backup now and then, under Import / export.</p>
+    <h2>Which version is this?</h2>
+    <p x-text="versionText"></p>
+    <p>It is free software: you may use, share and change it under the GNU Affero General Public License, version 3 or later. It comes without any warranty. <a target="_blank" rel="noopener" x-bind:href="sourceCode">Get the source code</a>.</p>
+    <p>It is made with SQLite, Go, Bulma, Alpine.js and a few smaller libraries. <a href="notices.txt" target="_blank">Read all licences</a>.</p>
+    <p class="credit"><img src="tmdb.svg" alt="TMDB"> This product uses the TMDB API but is not endorsed or certified by TMDB. It is not affiliated with, sponsored or endorsed by Discogs.</p>
+  </div>
+</template>
+
+<template x-if="page === 'nomodel'">
+  <div><p class="block">The model of this storage unit is missing, so its titlesheet has no size. Put the file <b x-text="lostFile(unit.type)"></b> back in the folder models of your catalog, or choose another model.</p>
+    <div class="buttons"><a class="button is-primary" x-bind:href="editHref(unit)">Properties</a><a class="button" x-bind:href="unitHref(unit)">Back</a></div></div>
+</template>
+<template x-if="page === 'missing'">
+  <div><p class="block">That page or storage unit does not exist any more.</p><a class="button is-primary" href="#/">My units</a></div>
+</template>
+</main>
+</div>
+
+<footer class="foot" x-show="running">An independent program for owners of Discgear storage units. Not made or endorsed by Discgear or CD3.</footer>
+
+<div class="bye" x-show="stopped"><h1 class="title">DiscSelector has stopped</h1><p>You can close this window.</p></div>
+
+<!-- ==================== dialogs ==================== -->
+<dialog class="modal" x-ref="discDialog" aria-labelledby="disc-title">
+  <div class="modal-background"></div>
+  <form class="modal-card" x-ref="discForm" x-on:submit.prevent="saveDisc(false)">
+    <header class="modal-card-head"><h2 class="modal-card-title" id="disc-title" x-text="discHeading"></h2><button type="button" class="delete" aria-label="Close" x-on:click="closeDialogs()"></button></header>
+    <section class="modal-card-body">
+      <div class="field"><label class="label" for="d-title">Title</label><input class="input" id="d-title" maxlength="200" autocomplete="off" autofocus x-model="disc.title"></div>
+      <div class="field"><label class="label" for="d-artist">Artist/Author</label><input class="input" id="d-artist" maxlength="200" autocomplete="off" x-model="disc.artist"></div>
+      <div class="pair">
+        <div class="field"><label class="label" for="d-cat">Category</label><input class="input" id="d-cat" maxlength="200" autocomplete="off" list="dl-cat" x-model="disc.category"></div>
+        <div class="field"><label class="label" for="d-sub">Sub-category</label><input class="input" id="d-sub" maxlength="200" autocomplete="off" list="dl-sub" x-model="disc.subcategory"></div>
+      </div>
+      <p class="help"><a href="#/categories">Edit the list of categories</a></p>
+      <div class="field linked"><img alt="" x-show="discCover" x-bind:src="discCover"><span x-show="discLink" x-text="discLink"></span>
+        <button type="button" class="button is-small" x-on:click="lookUpDisc()"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#search"></use></svg></span><span>Look up</span></button>
+        <button type="button" class="button is-small" x-show="disc.info" x-on:click="unlinkDisc()">Remove link</button></div>
+      <div class="field"><label class="label" for="d-notes">Notes</label><textarea class="textarea" id="d-notes" rows="2" maxlength="2000" x-model="disc.notes"></textarea></div>
+      <div class="pair">
+        <div class="field"><label class="label" for="d-unit">Storage unit</label><div class="select is-fullwidth"><select id="d-unit" x-model="disc.unit">
+          <template x-for="u in units" x-bind:key="u.id"><option x-bind:value="u.id" x-bind:selected="isDiscUnit(u)" x-text="unitText(u)"></option></template>
+        </select></div></div>
+        <div class="field"><label class="label" for="d-slot">Slot</label><input class="input" id="d-slot" type="number" min="1" required x-bind:max="discMax" x-model="disc.slot"></div>
+      </div>
+      <p class="help" x-show="!disc.isNew">You can only move the disc to an empty slot.</p>
+      <datalist id="dl-cat"><template x-for="c in categoryNames" x-bind:key="c"><option x-bind:value="c"></option></template></datalist>
+      <datalist id="dl-sub"><template x-for="c in subcategoryChoices" x-bind:key="c"><option x-bind:value="c"></option></template></datalist>
+    </section>
+    <footer class="modal-card-foot"><div class="buttons">
+      <button type="submit" class="button is-primary" x-text="discAction"></button>
+      <button type="button" class="button" x-show="disc.isNew" x-on:click="saveDisc(true)">Add and next</button>
+      <button type="button" class="button" x-on:click="closeDialogs()">Cancel</button>
+    </div></footer>
+  </form>
+</dialog>
+
+<dialog class="modal" x-ref="lookDialog" aria-labelledby="look-title">
+  <div class="modal-background"></div>
+  <div class="modal-card wide">
+    <header class="modal-card-head"><h2 class="modal-card-title" id="look-title" x-text="lookHeading"></h2><button type="button" class="delete" aria-label="Close" x-on:click="closeLook()"></button></header>
+    <section class="modal-card-body">
+      <form class="lookform" x-on:submit.prevent="lookNow()">
+        <div class="field"><label class="label" for="l-kind">Kind</label><div class="select is-fullwidth"><select id="l-kind" x-model="lookup.kind">
+          <option value="video">Film or series</option><option value="movie">Film</option><option value="tv">Series</option><option value="music">Music</option>
+        </select></div></div>
+        <div class="field" x-show="lookup.kind === 'music'"><label class="label" for="l-artist">Artist</label><input class="input" id="l-artist" maxlength="200" autocomplete="off" x-model="lookup.artist"></div>
+        <div class="field"><label class="label" for="l-title" x-text="lookup.kind === 'music' ? 'Title or barcode' : 'Title'"></label><input class="input" id="l-title" maxlength="200" autocomplete="off" x-model="lookup.title"></div>
+        <div class="field" x-show="lookup.kind !== 'music'"><label class="label" for="l-year">Year</label><input class="input" id="l-year" inputmode="numeric" maxlength="4" autocomplete="off" x-model="lookup.year"></div>
+        <button type="submit" class="button is-primary" x-bind:class="lookup.busy ? 'is-loading' : ''">Search</button>
+      </form>
+      <p class="help is-danger" role="alert" x-text="lookup.error"></p>
+      <p class="help" x-show="lookup.needsKey"><a href="#/sources">Go to Online sources</a></p>
+      <ul class="candidates">
+        <template x-for="c in lookup.list" x-bind:key="c.key">
+          <li><button type="button" x-bind:disabled="lookup.busy" x-on:click="takeCandidate(c)"><span class="cover"><img alt="" loading="lazy" x-show="c.thumb" x-bind:src="c.thumb"></span><span><strong x-text="c.title"></strong> <span x-text="candidateText(c)"></span><small x-text="c.detail"></small></span></button></li>
+        </template>
+      </ul>
+      <p class="soft" x-show="lookup.nothing">Nothing found. Try fewer words, or leave out the year.</p>
+    </section>
+    <footer class="modal-card-foot"><div class="buttons">
+      <label class="checkbox" x-show="lookup.canCopy"><input type="checkbox" x-model="lookup.copy"> Also use this title for the disc</label>
+      <button type="button" class="button" x-on:click="closeLook()">Cancel</button>
+    </div></footer>
+  </div>
+</dialog>
+
+<dialog class="modal" x-ref="moveDialog" aria-labelledby="move-title">
+  <div class="modal-background"></div>
+  <form class="modal-card" x-on:submit.prevent="moveNow()">
+    <header class="modal-card-head"><h2 class="modal-card-title" id="move-title" x-text="moveHeading"></h2><button type="button" class="delete" aria-label="Close" x-on:click="closeDialogs()"></button></header>
+    <section class="modal-card-body">
+      <div class="field"><label class="label" for="m-unit">To storage unit</label><div class="select is-fullwidth"><select id="m-unit" autofocus x-model="move.unit" x-on:change="previewMove()">
+        <template x-for="u in units" x-bind:key="u.id"><option x-bind:value="u.id" x-bind:selected="isMoveUnit(u)" x-text="freeText(u)"></option></template>
+      </select></div></div>
+      <div class="field"><label class="label" for="m-slot">From slot</label><input class="input short" id="m-slot" type="number" min="1" placeholder="first empty" x-bind:max="moveMax" x-model="move.slot" x-on:input.debounce.150ms="previewMove()">
+        <p class="help">The discs go into the empty slots from there on, in the same order. Discs that are already there stay where they are.</p></div>
+      <p class="plan" role="status" x-bind:class="planClass" x-text="plan.text"></p>
+    </section>
+    <footer class="modal-card-foot"><div class="buttons">
+      <button type="submit" class="button is-primary" x-bind:disabled="planBlocked">Move</button>
+      <button type="button" class="button" x-on:click="closeDialogs()">Cancel</button>
+    </div></footer>
+  </form>
+</dialog>
+
+<dialog class="modal" x-ref="spaceDialog" aria-labelledby="space-title">
+  <div class="modal-background"></div>
+  <form class="modal-card" x-on:submit.prevent="spaceNow()">
+    <header class="modal-card-head"><h2 class="modal-card-title" id="space-title">Add space</h2><button type="button" class="delete" aria-label="Close" x-on:click="closeDialogs()"></button></header>
+    <section class="modal-card-body">
+      <div class="pair">
+        <div class="field"><label class="label" for="s-count">Empty slots</label><input class="input" id="s-count" type="number" min="1" required autofocus x-bind:max="unit.capacity" x-model="space.count" x-on:input.debounce.150ms="previewSpace()"></div>
+        <div class="field"><label class="label" for="s-at">At slot</label><input class="input" id="s-at" type="number" min="1" required x-bind:max="unit.capacity" x-model="space.at" x-on:input.debounce.150ms="previewSpace()"></div>
+      </div>
+      <div class="field"><label class="label" for="s-left">Move the discs</label><div class="select is-fullwidth"><select id="s-left" x-model="space.left" x-on:change="previewSpace()">
+        <option value="">to the right, to higher numbers</option>
+        <option value="1">to the left, to lower numbers</option>
+      </select></div></div>
+      <p class="plan" role="status" x-bind:class="planClass" x-text="plan.text"></p>
+    </section>
+    <footer class="modal-card-foot"><div class="buttons">
+      <button type="submit" class="button is-primary" x-bind:disabled="planBlocked">Add space</button>
+      <button type="button" class="button" x-on:click="closeDialogs()">Cancel</button>
+    </div></footer>
+  </form>
+</dialog>
+
+<dialog class="modal" x-ref="renameDialog" aria-labelledby="rename-title">
+  <div class="modal-background"></div>
+  <form class="modal-card" x-on:submit.prevent="renameNow()">
+    <header class="modal-card-head"><h2 class="modal-card-title" id="rename-title">Rename sub-category</h2><button type="button" class="delete" aria-label="Close" x-on:click="closeDialogs()"></button></header>
+    <section class="modal-card-body">
+      <div class="field"><label class="label" for="r-name">Name</label><input class="input" id="r-name" maxlength="200" required autofocus autocomplete="off" x-model="rename.name"></div>
+      <p class="help" x-text="rename.note"></p>
+    </section>
+    <footer class="modal-card-foot"><div class="buttons"><button type="submit" class="button is-primary">Rename</button><button type="button" class="button" x-on:click="closeDialogs()">Cancel</button></div></footer>
+  </form>
+</dialog>
+
+<dialog class="modal" x-ref="folderDialog" aria-labelledby="folder-title">
+  <div class="modal-background"></div>
+  <div class="modal-card">
+    <header class="modal-card-head"><h2 class="modal-card-title" id="folder-title" x-text="folderHeading"></h2><button type="button" class="delete" aria-label="Close" x-on:click="closeDialogs()"></button></header>
+    <section class="modal-card-body">
+      <div class="buttons"><template x-for="p in folders.places" x-bind:key="p.path"><button type="button" class="button is-small" x-text="p.name" x-on:click="browse(p.path)"></button></template></div>
+      <form class="field has-addons" x-on:submit.prevent="browse(folders.path)">
+        <div class="control"><button type="button" class="button" x-bind:disabled="!folders.parent" x-on:click="browse(folders.parent)">Up</button></div>
+        <div class="control is-expanded"><input class="input" aria-label="Folder" autocomplete="off" spellcheck="false" x-model="folders.path"></div>
+        <div class="control"><button type="submit" class="button">Go</button></div>
+      </form>
+      <p class="help is-danger" role="alert" x-text="folders.error"></p>
+      <ul class="folders">
+        <template x-for="f in folders.folders" x-bind:key="f.path">
+          <li><button type="button" x-on:click="enterFolder(f)"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#folder"></use></svg></span><span x-text="f.name"></span><span class="tag is-primary" x-show="f.catalog">catalog</span></button></li>
+        </template>
+      </ul>
+      <p class="soft" x-show="noFolders">There are no folders in here.</p>
+      <p class="help" x-show="!folders.creating">Choose a folder marked catalog.</p>
+    </section>
+    <footer class="modal-card-foot"><div class="buttons">
+      <button type="button" class="button is-primary" x-bind:disabled="folderBlocked" x-on:click="folderChosen()" x-text="folderAction"></button>
+      <button type="button" class="button" x-on:click="closeDialogs()">Cancel</button>
+    </div></footer>
+  </div>
+</dialog>
+
+<dialog class="modal" x-ref="askDialog" aria-labelledby="ask-title">
+  <div class="modal-background"></div>
+  <div class="modal-card">
+    <header class="modal-card-head"><h2 class="modal-card-title" id="ask-title" x-text="ask.title"></h2></header>
+    <section class="modal-card-body"><p x-text="ask.text"></p></section>
+    <footer class="modal-card-foot"><div class="buttons">
+      <button type="button" class="button is-danger" x-text="ask.action" x-on:click="confirmed()"></button>
+      <button type="button" class="button" autofocus x-on:click="closeDialogs()">Cancel</button>
+    </div></footer>
+  </div>
+</dialog>
+
+<!-- popover: stays above an open dialog -->
+<div class="notification toast" role="status" popover="manual" id="toast" x-bind:class="toast.cls"><span class="icon"><svg aria-hidden="true"><use x-bind:href="toast.icon"></use></svg></span><span x-text="toast.text"></span></div>
+</body>
+</html>

@@ -1,0 +1,43 @@
+version: "2"
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errcheck
+    - errorlint
+    - gosec
+    - govet
+    - misspell
+    - noctx
+    - rowserrcheck
+    - sqlclosecheck
+    - staticcheck
+  settings:
+    errcheck:
+      exclude-functions: # nothing was written, or the reader is told already
+        - (io.Closer).Close
+        - (*os.File).Close
+        - (net.Listener).Close
+        - (*database/sql.Rows).Close
+        - (mime/multipart.File).Close
+        - fmt.Fprint
+        - fmt.Fprintf
+        - fmt.Fprintln
+        - (*strings.Builder).WriteString
+        - (*encoding/csv.Writer).Write # export checks Error at the end
+    gosec:
+      excludes:
+        - G104 # the same as errcheck, which knows the exceptions above
+        - G204 # opens the browser on our own address
+        - G304 # opening folders the user chooses is what the program does
+        - G404 # the star pattern must come out the same every time
+  exclusions:
+    rules:
+      - path: cmd/icons/main\.go # writes a file format with fixed field sizes
+        linters: [gosec]
+        text: G115|G306|G703
+      - path: _test\.go
+        linters: [errcheck, gosec, noctx, errorlint]
+formatters:
+  enable:
+    - gofmt

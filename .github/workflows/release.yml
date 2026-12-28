@@ -1,0 +1,86 @@
+name: release
+# A tag such as v0.1.0 tests and builds the programs and publishes them.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the tag against VERSION and CHANGELOG.md
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir release
+          ./scripts/release-notes.sh "$TAG" > release/notes.md
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          cache: false # what is released is built from the source only
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: ./scripts/coverage.sh # all tests
+      - name: Make the pictures
+        run: |
+          go run ./cmd/demo -check # those in the README
+          sudo apt-get update && sudo apt-get install -y ffmpeg webp
+          go run ./cmd/demo -force -out dist/pictures
+      - run: mv dist/pictures/demo.webp dist/pictures/demo.avif release/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-notes
+          path: release/
+          if-no-files-found: error
+
+  # On a Mac, because the Mac app has to be signed.
+  programs:
+    needs: build
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          cache: false # what is released is built from the source only
+      - run: ./build.sh
+      - name: Start the packed program
+        run: |
+          mkdir release
+          hdiutil attach -quiet -nobrowse -readonly -mountpoint release/image dist/DiscSelector-macos-arm64.dmg
+          codesign --verify --strict release/image/DiscSelector.app
+          test "$(release/image/DiscSelector.app/Contents/MacOS/DiscSelector -version)" = "DiscSelector $(cat VERSION)"
+          hdiutil detach -quiet release/image
+      - run: mv dist/DiscSelector-* dist/checksums.txt release/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-programs
+          path: release/
+          if-no-files-found: error
+
+  # The only job that may write. It runs nothing from the repository.
+  publish:
+    needs: programs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd release
+          sha256sum -c checksums.txt
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md DiscSelector-* checksums.txt demo.webp demo.avif

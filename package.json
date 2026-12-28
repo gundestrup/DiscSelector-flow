@@ -1,0 +1,10 @@
+{
+  "name": "discselector-flow",
+  "private": true,
+  "description": "Pinned versions of the vendored UI assets, copied by scripts/vendor-ui.sh",
+  "type": "module",
+  "devDependencies": {
+    "@alpinejs/csp": "3.17.6",
+    "bulma": "1.0.4"
+  }
+}

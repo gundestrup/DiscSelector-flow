@@ -1,0 +1,10 @@
+[
+  {"name": "Music", "subs": ["2 Step", "50's", "60's", "70's", "80's", "90's", "Acid Jazz", "Acid Trance", "Alternative", "Ambient", "Atmosphere", "Barbershop", "Big Beat", "Blues", "Booty House", "Breaks", "Celtic", "Childrens", "Christian", "Christmas", "Classic Country", "Classic Rock", "Classical", "Contemporary", "Country and Western", "Dance", "Disco House", "Drum And Bass", "Easy Listening", "Electro", "Electronic", "Female", "Folk", "Funk", "Gabber", "Game", "Ghetto Tech", "Goa", "Gospel", "Group", "Hard House", "Heavy Metal", "Hip Hop", "House", "Infantil", "Inspirational", "Instrumental", "International", "Jazz", "Jump Up", "Jungle", "Latin Hip Hop", "Latin House", "Latina", "Light Jazz", "Male", "Modern", "Modern Country", "Modern Jazz", "Musicals", "New Age", "Old Skool Techno", "Oldies", "Opera", "Other", "Pop", "Praise", "Punk Rock", "R&B", "Rap", "Reggae", "Rock", "Ska", "Soft Rock", "Soundtracks", "Special Releases", "Tech Step", "Techno", "Tejano", "Trance", "UK Garage", "Various"]},
+  {"name": "DVD", "subs": ["Action", "Adult", "Anime", "Broadway Musicals", "Children", "Christian", "Classic", "Comedy", "Drama", "Horror", "Instructional", "Music", "Religion", "Romance", "Romantic Comedy", "Science Fiction", "Suspense", "TV Series", "Western"]},
+  {"name": "Blu-ray", "sameAs": "DVD"},
+  {"name": "Games", "subs": ["Action", "Adult", "Children", "Computer", "Dreamcast", "First Person Shooter", "Mystery", "Nintendo", "Nintendo 64", "Other", "Playstation", "Realtime Strategy", "Role Playing", "Super Nintendo"]},
+  {"name": "Software", "subs": ["Administrator", "Business", "Childrens", "Clipart", "Data", "Development", "Education", "Educational", "Entertainment", "Games", "Graphics", "Home Improvement", "Images", "Linux", "Mac", "Miscellaneous", "Movies", "Music", "OS", "Other", "PC", "Photography", "System Software", "Utilities"]},
+  {"name": "Data", "subs": ["Clipart", "Documents", "Financial", "Graphical", "Graphics", "Images", "Movies", "Musicals", "Other", "Photography", "Software"]},
+  {"name": "Storage", "subs": ["Backup", "Other"]},
+  {"name": "Other", "subs": ["Other"]}
+]

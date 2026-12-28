@@ -1,0 +1,21 @@
+/dist/
+/DiscSelector
+/DiscSelector-flow
+*.exe
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+/node_modules/
+
+# Private or made by others, and this repository is public: a real disc list
+# exported from MyDiscgear, the title sheets shared on r/discgear, and Discgear's
+# own Discware Lite program.
+/original/
+/DiscGear*.pdf
+/DiscWareLite/
+/coverage/
+
+# Fonts that may not be passed on: Expanse is sold by Alfareaniy, and Protomolecule
+# is for non-commercial use only.
+/assets/fonts/
