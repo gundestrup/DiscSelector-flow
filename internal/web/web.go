@@ -588,6 +588,8 @@ func printPage(w http.ResponseWriter, r *http.Request, title string, pages []she
 			svg = strings.ReplaceAll(svg, `id="`+id+`"`, fmt.Sprintf(`id="%s%d"`, id, i))
 			svg = strings.ReplaceAll(svg, `"url(#`+id+`)"`, fmt.Sprintf(`"url(#%s%d)"`, id, i))
 		}
+		// The drawings escape the text they contain; see sheet.Render.
+		// nosemgrep: go.lang.security.audit.xss.template-html-does-not-escape.unsafe-template-type, go.net.xss.formatted-template-string-taint.formatted-template-string-taint
 		data.Pages = append(data.Pages, template.HTML(svg)) //nolint:gosec // the drawings escape the text they contain
 	}
 	if err := printPageHTML.Execute(w, data); err != nil {
