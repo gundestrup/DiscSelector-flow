@@ -37,6 +37,9 @@ jobs:
 
   check:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Codecov and DeepSource coverage uploads
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -53,7 +56,46 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg webp # for the pictures
       - run: go test -race ./...
       - run: ./scripts/coverage.sh
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: ./coverage/go.txt
+          disable_search: true
+          use_oidc: true
+          fail_ci_if_error: false
+      - name: Report coverage to DeepSource
+        continue-on-error: true
+        env:
+          COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/deepsource"
+          curl -fsSL https://cli.deepsource.com/install -o "$RUNNER_TEMP/deepsource/install.sh"
+          BINDIR="$RUNNER_TEMP/deepsource" sh "$RUNNER_TEMP/deepsource/install.sh"
+          "$RUNNER_TEMP/deepsource/deepsource" report --analyzer test-coverage --key go \
+            --value-file ./coverage/go.txt --commit "$COMMIT" --use-oidc
       - run: go test ./internal/importer -run xxx -fuzz FuzzParse -fuzztime 30s
+
+  sonar:
+    runs-on: ubuntu-latest
+    env:
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+      - run: ./scripts/coverage.sh
+      - name: SonarCloud scan
+        if: env.SONAR_TOKEN != ''
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_HOST_URL: https://sonarcloud.io
 
   build:
     needs: [test, check]

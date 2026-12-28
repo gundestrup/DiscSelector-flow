@@ -1,0 +1,53 @@
+version = 1
+
+exclude_patterns = [
+  "coverage/**",
+  "dist/**",
+  "node_modules/**",
+  "original/**",
+  "internal/web/static/vendor/**",
+  "**/__pycache__/**",
+  "**/build/**",
+  "**/bin/**",
+  "**/*.log",
+  "**/*.min.*",
+]
+
+test_patterns = [
+  "**/*_test.go",
+  "**/*_test.mjs",
+  "**/*.test.mjs",
+  "e2e/**",
+]
+
+[[analyzers]]
+name = "go"
+enabled = true
+
+[[analyzers]]
+name = "javascript"
+enabled = true
+
+  [analyzers.meta]
+  module_system = "es-modules"
+  environment = ["browser", "nodejs"]
+  globals = ["Alpine"]
+
+[[analyzers]]
+name = "python"
+enabled = true
+
+[[analyzers]]
+name = "shell"
+enabled = true
+
+  [analyzers.meta]
+  dialect = "sh"
+
+[[analyzers]]
+name = "cxx"
+enabled = true
+
+[[analyzers]]
+name = "test-coverage"
+enabled = true

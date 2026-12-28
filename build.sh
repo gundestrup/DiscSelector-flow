@@ -11,6 +11,7 @@ mkdir -p dist/build
 mac="darwin/arm64 darwin/amd64"
 command -v codesign >/dev/null || { mac=; echo "no codesign here: no Mac apps" >&2; }
 for t in $mac windows/amd64 windows/arm64 linux/amd64 linux/arm64; do echo "$t"; done |
+  # skipcq: SH-2016  the single quotes keep the variables for the inner shell
   xargs -P 3 -I{} sh -c '
     set -e
     os=${1%/*} arch=${1#*/} name=$os

@@ -14,11 +14,11 @@ SILVER = (176, 179, 184)
 
 
 def hexa(c, f=1.0):
-    return "#" + "".join("%02x" % max(0, min(255, round(v * f))) for v in c)
+    return "#" + "".join(f"{max(0, min(255, round(v * f))):02x}" for v in c)
 
 
 def path(pts, fill, extra=""):
-    d = "M" + "L".join("%.1f %.1f" % p for p in pts) + "Z"
+    d = "M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in pts) + "Z"
     return f'<path d="{d}" fill="{fill}"{extra}/>'
 
 
@@ -112,7 +112,7 @@ class Box:
     def handle(self):
         a, b = self.at(.22, 0, .97), self.at(.78, 0, .97)
         rise = self.h * .42
-        d = "M%.1f %.1fC%.1f %.1f %.1f %.1f %.1f %.1f" % (*a, a[0], a[1] - rise, b[0], b[1] - rise, *b)
+        d = f"M{a[0]:.1f} {a[1]:.1f}C{a[0]:.1f} {a[1] - rise:.1f} {b[0]:.1f} {b[1] - rise:.1f} {b[0]:.1f} {b[1]:.1f}"
         self.out.insert(0, f'<path d="{d}" fill="none" stroke="{hexa(self.color, .8)}" stroke-width="2.4" stroke-linecap="round"/>')
         return self
 
@@ -131,7 +131,8 @@ def fx(length, height):
 
 def chest(color, top, knob):
     """A square box with a lid: the Browser and the Studio."""
-    f = lambda k: hexa(color, k)
+
+    def f(k): return hexa(color, k)
     o = [path([(14, 12), (34, 15), (34, 38), (18, 34)], f(.6)), path([(34, 15), (50, 11), (47, 33), (34, 38)], f(1)),
          path([(14, 12), (31, 7), (50, 11), (34, 15)], top)]
     return "".join(o) + knob

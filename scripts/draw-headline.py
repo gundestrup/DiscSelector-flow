@@ -18,16 +18,21 @@ class Font:
     """Reads the outlines of a TrueType font."""
 
     def __init__(self, path):
-        self.b = b = open(path, "rb").read()
+        with open(path, "rb") as f:  # skipcq: PTC-W6004
+            self.b = b = f.read()
         self.t = {}
         for i in range(self.u16(4)):
-            tag, _, at, size = struct.unpack(">4sIII", b[12 + 16 * i:28 + 16 * i])
+            tag, _, at, _ = struct.unpack(">4sIII", b[12 + 16 * i:28 + 16 * i])
             self.t[tag.decode()] = at
         self.long = self.u16(self.t["head"] + 50)
         self.wide = self.u16(self.t["hhea"] + 34)
         cmap = self.t["cmap"]
         at = [cmap + struct.unpack(">I", b[cmap + 8 + 8 * i:cmap + 12 + 8 * i])[0] for i in range(self.u16(cmap + 2))]
-        self.map = next(a for a in at if self.u16(a) == 4)
+        try:
+            self.map = next(a for a in at if self.u16(a) == 4)
+        except StopIteration:
+            self.map = None
+        if self.map is None: raise SystemExit("no format 4 cmap in this font")
 
     def u16(self, at): return struct.unpack(">H", self.b[at:at + 2])[0]
     def i16(self, at): return struct.unpack(">h", self.b[at:at + 2])[0]
@@ -79,12 +84,17 @@ class Font:
 
 def outline(points, put):
     """One closed line as SVG: straight, or quadratic with the points off it."""
-    mid = lambda a, b: ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 1)
+
+    def mid(a, b): return ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, 1)
     full = []
     for i, p in enumerate(points):
         if not p[2] and not points[i - 1][2]: full.append(mid(points[i - 1], p))
         full.append(p)
-    first = next(i for i, p in enumerate(full) if p[2])
+    try:
+        first = next(i for i, p in enumerate(full) if p[2])
+    except StopIteration:
+        first = None
+    if first is None: raise SystemExit("no on-curve point in a contour")
     full = full[first:] + full[:first + 1]
     d, i = "M" + put(full[0]), 1
     while i < len(full):
@@ -93,30 +103,36 @@ def outline(points, put):
     return d + "Z"
 
 
-x, paths = 0, {}
-for name, text, file in PARTS:
-    font = Font(FONTS + file)
-    tall = max(y for c in font.contours(font.glyph("l" if name == "flow" else text[0])) for _, y, _ in c)
-    scale, d = HEIGHT / tall, ""
-    glyphs = [font.glyph(c) for c in text]
-    x -= scale * min(px for c in font.contours(glyphs[0]) for px, _, _ in c)  # no empty edge
-    for g in glyphs:
-        for c in font.contours(g):
-            d += outline(c, lambda p: f"{x + p[0] * scale:.1f} {HEIGHT - p[1] * scale:.1f}")
-        x += font.advance(g) * scale
-    paths[name] = d
-    x += SPACE
-width = round(x - SPACE)
+def main():
+    x, paths = 0, {}
+    for name, text, file in PARTS:
+        font = Font(FONTS + file)
+        tall = max(y for c in font.contours(font.glyph("l" if name == "flow" else text[0])) for _, y, _ in c)
+        scale, d = HEIGHT / tall, ""
+        glyphs = [font.glyph(c) for c in text]
+        x -= scale * min(px for c in font.contours(glyphs[0]) for px, _, _ in c)  # no empty edge
+        for g in glyphs:
+            for c in font.contours(g):
+                d += outline(c, lambda p, x=x, scale=scale: f"{x + p[0] * scale:.1f} {HEIGHT - p[1] * scale:.1f}")
+            x += font.advance(g) * scale
+        paths[name] = d
+        x += SPACE
+    width = round(x - SPACE)
 
-box = f"-1 -6 {width + 2} 112"
-with open("internal/web/static/wordmark.svg", "w") as f:
-    f.write(f'<svg xmlns="http://www.w3.org/2000/svg">\n  <!-- Made by scripts/draw-headline.py. The colours come from app.css. -->\n  <symbol id="name" viewBox="{box}">\n'
-            f'    <path fill="currentColor" d="{paths["disc"]}"/>\n    <path fill="var(--selector)" d="{paths["sel"]}"/>\n    <path fill="currentColor" d="{paths["flow"]}"/>\n  </symbol>\n</svg>\n')
-logo = re.sub(r"\s*<(title|desc).*?</\1>|</?svg.*?>", "", open("internal/web/static/logo.svg").read(), flags=re.S).strip()
-with open("docs/assets/headline.svg", "w") as f:
-    f.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width + 210} 176" role="img" aria-label="DiscSelector-flow">\n'
-            '  <style>.a { fill: #142136 } .b { fill: #e65c00 } @media (prefers-color-scheme: dark) { .a { fill: #f0f4f8 } .b { fill: #ff7a1f } }</style>\n'
-            f'  <g transform="translate(0 0) scale(1.375)">{logo}</g>\n  <g transform="translate(204 38)"><path class="a" d="{paths["disc"]}"/><path class="b" d="{paths["sel"]}"/><path class="a" d="{paths["flow"]}"/></g>\n</svg>\n')
-with open("internal/sheet/mark.svg", "w") as f:  # the size is in mark.go
-    f.write(f'<g transform="scale(1.375)">{logo}</g><g transform="translate(204 38)"><path fill="INK" d="{paths["disc"]}{paths["flow"]}"/><path fill="ACCENT" d="{paths["sel"]}"/></g>\n')
-print("width", width, "with the logo", width + 204)
+    box = f"-1 -6 {width + 2} 112"
+    with open("internal/web/static/wordmark.svg", "w") as f:
+        f.write(f'<svg xmlns="http://www.w3.org/2000/svg">\n  <!-- Made by scripts/draw-headline.py. The colours come from app.css. -->\n  <symbol id="name" viewBox="{box}">\n'
+                f'    <path fill="currentColor" d="{paths["disc"]}"/>\n    <path fill="var(--selector)" d="{paths["sel"]}"/>\n    <path fill="currentColor" d="{paths["flow"]}"/>\n  </symbol>\n</svg>\n')
+    with open("internal/web/static/logo.svg") as f:
+        logo = re.sub(r"\s*<(title|desc).*?</\1>|</?svg.*?>", "", f.read(), flags=re.S).strip()
+    with open("docs/assets/headline.svg", "w") as f:
+        f.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width + 210} 176" role="img" aria-label="DiscSelector-flow">\n'
+                '  <style>.a { fill: #142136 } .b { fill: #e65c00 } @media (prefers-color-scheme: dark) { .a { fill: #f0f4f8 } .b { fill: #ff7a1f } }</style>\n'
+                f'  <g transform="translate(0 0) scale(1.375)">{logo}</g>\n  <g transform="translate(204 38)"><path class="a" d="{paths["disc"]}"/><path class="b" d="{paths["sel"]}"/><path class="a" d="{paths["flow"]}"/></g>\n</svg>\n')
+    with open("internal/sheet/mark.svg", "w") as f:  # the size is in mark.go
+        f.write(f'<g transform="scale(1.375)">{logo}</g><g transform="translate(204 38)"><path fill="INK" d="{paths["disc"]}{paths["flow"]}"/><path fill="ACCENT" d="{paths["sel"]}"/></g>\n')
+    print("width", width, "with the logo", width + 204)
+
+
+if __name__ == "__main__":
+    main()

@@ -27,6 +27,8 @@ a button, field or function of the interface was never used. So something new in
 the interface also needs a step in `e2e/click.test.mjs`.
 
 CI runs the tests on Linux, macOS and Windows, so build paths with `filepath`.
+CodeQL, Semgrep, Codecov, SonarCloud, DeepSource and CodeFactor report on the same
+pushes and pull requests.
 Note what changes for users under *Unreleased* in [CHANGELOG.md](CHANGELOG.md).
 
 ## How the parts fit together

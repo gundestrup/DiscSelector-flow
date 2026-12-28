@@ -1,6 +1,11 @@
 # <img src="docs/assets/headline.svg" alt="DiscSelector-flow" width="620"> <a href="https://gundestrup.github.io/flow/"><img align="right" src="https://gundestrup.github.io/flow/assets/badges/part-of-flow.svg?v=2" alt="Part of Flow software" height="40"></a>
 
 [![CI](https://github.com/gundestrup/DiscSelector-flow/actions/workflows/ci.yml/badge.svg)](https://github.com/gundestrup/DiscSelector-flow/actions/workflows/ci.yml)
+[![codecov](https://codecov.io/gh/gundestrup/DiscSelector-flow/branch/main/graph/badge.svg)](https://codecov.io/gh/gundestrup/DiscSelector-flow)
+[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=gundestrup_DiscSelector-flow&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=gundestrup_DiscSelector-flow)
+[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=gundestrup_DiscSelector-flow&metric=coverage)](https://sonarcloud.io/summary/new_code?id=gundestrup_DiscSelector-flow)
+[![DeepSource](https://app.deepsource.com/gh/gundestrup/DiscSelector-flow.svg/)](https://app.deepsource.com/gh/gundestrup/DiscSelector-flow/)
+[![CodeFactor](https://www.codefactor.io/repository/github/gundestrup/discselector-flow/badge)](https://www.codefactor.io/repository/github/gundestrup/discselector-flow)
 [![Release](https://img.shields.io/github/v/release/gundestrup/DiscSelector-flow)](https://github.com/gundestrup/DiscSelector-flow/releases/latest)
 [![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 [![Version 0.1.0](https://img.shields.io/badge/version-0.1.0-blue.svg)](CHANGELOG.md)
@@ -212,7 +217,8 @@ They need Go, Node 24 and Chrome, but no packages, and they never use the intern
 TMDB and Discogs. The click tests have a home folder, a port and a browser profile of their own. When a step fails,
 `coverage/failed.png` shows the screen. No test can see the menu bar icon or a real browser window: look at those.
 GitHub runs the tests on Windows, macOS and Linux (`.github/workflows/ci.yml`), together with `golangci-lint`, the race
-detector and a short fuzz test of the importer.
+detector and a short fuzz test of the importer. CodeQL, Semgrep, Codecov, SonarCloud, DeepSource and CodeFactor run on
+the same pushes and pull requests.
 
 The interface uses [Bulma](https://bulma.io) and the CSP build of [Alpine.js](https://alpinejs.dev), both MIT licensed.
 They are committed in `internal/web/static/vendor/`, so the app works offline and Node is only needed to update them:

@@ -1,0 +1,10 @@
+# CodeFactor: exclude vendored assets, generated output and local-only files.
+# Test files stay rated.
+exclude:
+  - "internal/web/static/vendor/**"
+  - "original/**"
+  - "dist/**"
+  - "coverage/**"
+  - "node_modules/**"
+  - "docs/assets/**"
+  - "packaging/**"

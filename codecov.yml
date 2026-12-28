@@ -1,0 +1,16 @@
+coverage:
+  status:
+    project:
+      default:
+        target: auto
+        threshold: 10%
+    patch: off
+
+comment: false
+
+# scripts/coverage.sh instruments only the root Go package and internal/.
+ignore:
+  - "cmd/**"
+  - "scripts/**"
+  - "e2e/**"
+  - "internal/web/static/vendor/**"

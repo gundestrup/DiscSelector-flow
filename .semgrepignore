@@ -1,0 +1,38 @@
+# Scope for `semgrep ci` / `semgrep scan`. A project .semgrepignore replaces
+# Semgrep's built-in default ignore list, so the first block re-declares those
+# defaults verbatim and repo-specific entries follow.
+
+# --- Semgrep default template --------------------------------------
+.git
+.svn
+.hg
+_darcs
+CVS
+
+build/
+vendor/
+dist/
+*.min.js
+.env/
+.tox/
+
+node_modules/
+.npm/
+.yarn/
+.venv/
+_opam/
+_build/
+_cargo/
+
+test/
+tests/
+testsuite/
+*_test.go
+
+# --- Repo-specific --------------------------------------------------
+/internal/web/static/vendor/
+/original/
+/dist/
+/coverage/
+/e2e/
+/internal/web/app_test.mjs
