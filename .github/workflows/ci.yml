@@ -68,7 +68,7 @@ jobs:
           COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/deepsource"
-          curl -fsSL https://cli.deepsource.com/install -o "$RUNNER_TEMP/deepsource/install.sh"
+          curl --proto '=https' --tlsv1.2 -fsSL https://cli.deepsource.com/install -o "$RUNNER_TEMP/deepsource/install.sh"
           BINDIR="$RUNNER_TEMP/deepsource" sh "$RUNNER_TEMP/deepsource/install.sh"
           "$RUNNER_TEMP/deepsource/deepsource" report --analyzer test-coverage --key go \
             --value-file ./coverage/go.txt --commit "$COMMIT" --use-oidc
