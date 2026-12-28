@@ -70,7 +70,7 @@ func TestCreateAndOpen(t *testing.T) {
 	_, err = Create(full)
 	refuses(t, err, "is not empty")
 	_, err = Create(filepath.Join(full, "letter.txt"))
-	refuses(t, err, "cannot be used")
+	refuses(t, err, "letter.txt") // Windows gives another reason than the others
 	_, err = Create(filepath.Join(full, "letter.txt", "sub"))
 	refuses(t, err, "")
 	_, err = Open(full)

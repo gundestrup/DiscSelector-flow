@@ -176,6 +176,17 @@ func TestBrowse(t *testing.T) {
 	}
 }
 
+// Not every computer has a drive to list.
+func TestDriveName(t *testing.T) {
+	path, want := filepath.Join(t.TempDir(), "USB stick"), "USB stick"
+	if v := filepath.VolumeName(path); v != "" { // on Windows the letter is the name
+		want = v
+	}
+	if got := driveName(path); got != want {
+		t.Errorf("driveName(%s) = %s, want %s", path, got, want)
+	}
+}
+
 // Switching while requests are running must neither block nor use a closed
 // database. Worth most with -race.
 func TestSwitchWhileInUse(t *testing.T) {
