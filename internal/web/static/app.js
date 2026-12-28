@@ -1,5 +1,6 @@
 // The whole interface is one Alpine component, "app". The server sends plain
 // JSON; index.html holds the markup. Titles are only ever bound with x-text.
+// The route table is a Map, so a URL name cannot reach prototype methods.
 "use strict";
 
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
