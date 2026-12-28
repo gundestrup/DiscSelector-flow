@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"html"
 	"math"
-	"math/rand/v2"
+	"math/rand/v2" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used -- fixed seed: reprints look the same
 	"slices"
 	"strings"
 )

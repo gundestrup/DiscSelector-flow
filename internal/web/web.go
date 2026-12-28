@@ -9,7 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"html"
+	"html/template"
 	"io"
 	"io/fs"
 	"log"
@@ -550,28 +550,34 @@ func ruler(w http.ResponseWriter, r *http.Request) {
 
 func fail(w http.ResponseWriter, err error) { http.Error(w, message(err), status(err)) }
 
-func printError(w http.ResponseWriter, code int, err error) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.WriteHeader(code)
-	fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><body style="font:16px Arial,sans-serif;padding:2em;color:#a33">%s`, html.EscapeString(message(err)))
-}
+var errorPage = template.Must(template.New("error").Parse(`<!doctype html><meta charset="utf-8"><body style="font:16px Arial,sans-serif;padding:2em;color:#a33">{{.}}`))
 
-func printPage(w http.ResponseWriter, r *http.Request, title string, pages []sheet.Page) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	var b strings.Builder
-	fmt.Fprintf(&b, `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>%s</title><style>
-@page{size:%.2fmm %.2fmm;margin:0}
+var printPageHTML = template.Must(template.New("print").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>{{.Title}}</title><style>
+@page{size:{{printf "%.2f" .W}}mm {{printf "%.2f" .H}}mm;margin:0}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 html,body{margin:0}
 .page{break-after:page;break-inside:avoid;overflow:hidden}
 .page:last-child{break-after:auto}
 .page svg{display:block}
-@media screen{body{background:#8b8f96;padding:12px}.page{background:#fff;margin:0 auto 12px;box-shadow:0 2px 10px #0006;max-width:%.2fmm}.page svg{width:100%%;height:auto}}
-</style>`, html.EscapeString(title), pages[0].W, pages[0].H, pages[0].W)
-	if r.URL.Query().Get("auto") == "1" {
-		b.WriteString(`<script src="/print.js" defer></script>`)
+@media screen{body{background:#8b8f96;padding:12px}.page{background:#fff;margin:0 auto 12px;box-shadow:0 2px 10px #0006;max-width:{{printf "%.2f" .W}}mm}.page svg{width:100%;height:auto}}
+</style>{{if .Auto}}<script src="/print.js" defer></script>{{end}}</head><body>{{range .Pages}}<div class="page">{{.}}</div>{{end}}</body></html>`))
+
+func printError(w http.ResponseWriter, code int, err error) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(code)
+	if err := errorPage.Execute(w, message(err)); err != nil {
+		log.Printf("send error page: %v", err)
 	}
-	b.WriteString(`</head><body>`)
+}
+
+func printPage(w http.ResponseWriter, r *http.Request, title string, pages []sheet.Page) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	data := struct {
+		Title string
+		W, H  float64
+		Auto  bool
+		Pages []template.HTML
+	}{Title: title, W: pages[0].W, H: pages[0].H, Auto: r.URL.Query().Get("auto") == "1"}
 	for i, p := range pages {
 		// IDs inside the drawings must be unique in the document.
 		svg := p.SVG
@@ -579,10 +585,9 @@ html,body{margin:0}
 			svg = strings.ReplaceAll(svg, `id="`+id+`"`, fmt.Sprintf(`id="%s%d"`, id, i))
 			svg = strings.ReplaceAll(svg, `"url(#`+id+`)"`, fmt.Sprintf(`"url(#%s%d)"`, id, i))
 		}
-		fmt.Fprintf(&b, `<div class="page">%s</div>`, svg)
+		data.Pages = append(data.Pages, template.HTML(svg)) //nolint:gosec // the drawings escape the text they contain
 	}
-	b.WriteString(`</body></html>`)
-	if _, err := io.WriteString(w, b.String()); err != nil {
+	if err := printPageHTML.Execute(w, data); err != nil {
 		log.Printf("send page: %v", err)
 	}
 }

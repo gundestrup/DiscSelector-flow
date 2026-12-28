@@ -190,6 +190,8 @@ test("storage units", async () => {
   await app.type("css:#p-cap", "12");
   await app.click("Add", { inside: "main" });
   await toast("has been added");
+  const shelf = (await get("/api/state")).units.find((u) => u.label === "Z");
+  assert.deepEqual([shelf?.name, shelf?.type, shelf?.capacity], ["Shelf", "custom", 12]);
   await page("Storage unit catalog");
   await app.click("My units");
   await app.click("Delete Shelf");
@@ -198,6 +200,7 @@ test("storage units", async () => {
   await app.click("Delete Shelf");
   await app.click("Delete");
   await toast("has been deleted");
+  assert.equal((await get("/api/state")).units.length, 0);
   await page("Welcome");
 });
 
@@ -492,15 +495,18 @@ test("catalog folders", async () => {
   await app.type("css:#k-in", docs);
   await app.key("Enter");
   await toast("Created Second");
+  assert.equal((await get("/api/state")).catalog.open.name, "Second");
   await go("#/catalog", "Catalog folder");
   await app.click("Open First");
   await toast("Opened First");
+  assert.equal((await get("/api/state")).catalog.open.name, "First");
   await go("#/catalog", "Catalog folder");
   await app.click("Open a folder…");
   await app.type("css:input[aria-label=Folder]", join(docs, "Second"));
   await app.click("Go");
   await app.click("Open this folder");
   await toast("Opened Second");
+  assert.equal((await get("/api/state")).catalog.open.name, "Second");
   await go("#/catalog", "Catalog folder");
   await app.click("Open a folder…");
   await app.click("Close", { inside: "dialog" });
@@ -511,9 +517,11 @@ test("catalog folders", async () => {
   await app.click("Go");
   await app.click("First");
   await toast("Opened First");
+  assert.equal((await get("/api/state")).catalog.open.name, "First");
   await go("#/catalog", "Catalog folder");
   await app.click("Take off this list: Second");
   await app.until(`!document.querySelector(".recent").innerText.includes("Second")`);
+  assert.ok(!(await get("/api/state")).catalog.recent.some((f) => f.name === "Second"));
 });
 
 test("keys, and looking up all discs", async () => {
@@ -804,8 +812,11 @@ test("removing keys and what they brought", async () => {
   await app.click("Remove all data from Discogs");
   await app.click("Remove");
   await toast("All data from Discogs is gone");
+  const infos = await get("/api/infos");
+  assert.ok(!Object.keys(infos).some((k) => k.startsWith("master-") || k.startsWith("release-")));
   await app.click("Remove key", { inside: ".box" });
   await toast("The key for TMDB is gone");
+  assert.deepEqual((await get("/api/state")).sources, { tmdb: false, discogs: true });
   await go("#/library", "Collection");
   await app.click("All discs");
   await app.click("Nevermind", { inside: ".items" });
@@ -814,6 +825,7 @@ test("removing keys and what they brought", async () => {
   await app.choose("css:#l-kind", "movie");
   await app.click("Search");
   await has("dialog", "TMDB key first");
+  assert.match(await app.run(`document.querySelector("dialog[open]").innerText`), /TMDB key first/);
   await app.click("Go to Online sources");
   await page("Online sources");
   await closed();

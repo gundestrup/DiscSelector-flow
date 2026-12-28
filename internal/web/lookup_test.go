@@ -191,6 +191,9 @@ func TestPhonePage(t *testing.T) {
 		if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Disposition"), ".html") {
 			t.Fatalf("phone page = %d %v", w.Code, w.Header())
 		}
+		if !strings.Contains(page, "script-src 'sha256-") || !strings.Contains(page, "style-src 'sha256-") || strings.Contains(page, "unsafe-inline") {
+			t.Error("the phone page does not name its script and style by hash")
+		}
 		if n := strings.Count(page, "</script>"); n != 2 { // a title cannot end one early
 			t.Errorf("%d ends of a script", n)
 		}

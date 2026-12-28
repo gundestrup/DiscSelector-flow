@@ -16,6 +16,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -113,7 +114,7 @@ func run(ctx context.Context, c config) error {
 				return err
 			}
 		}
-		c.show("http://" + running)
+		c.show(loopbackURL(running, ""))
 		return nil
 	}
 	defer ln.Close()
@@ -152,7 +153,7 @@ func run(ctx context.Context, c config) error {
 	}
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
-	c.show("http://" + ln.Addr().String())
+	c.show(loopbackURL(ln.Addr().String(), ""))
 	fmt.Fprintln(c.out, c.howToStop)
 
 	select {
@@ -219,6 +220,12 @@ func openThere(ctx context.Context, addr, folder string) error {
 	return ask(ctx, http.MethodPost, addr, "/api/catalog/open", map[string]string{"folder": folder}, nil)
 }
 
+// loopbackURL is the address of this program on this computer. It is plain HTTP
+// because it listens on the loopback interface only.
+func loopbackURL(addr, path string) string {
+	return (&url.URL{Scheme: "http", Host: addr, Path: path}).String()
+}
+
 func ask(ctx context.Context, method, addr, path string, body, answer any) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -226,7 +233,7 @@ func ask(ctx context.Context, method, addr, path string, body, answer any) error
 	if err != nil {
 		return err
 	}
-	r, err := http.NewRequestWithContext(ctx, method, "http://"+addr+path, bytes.NewReader(b))
+	r, err := http.NewRequestWithContext(ctx, method, loopbackURL(addr, path), bytes.NewReader(b))
 	if err != nil {
 		return err
 	}
@@ -252,6 +259,7 @@ func ask(ctx context.Context, method, addr, path string, body, answer any) error
 var lookPath, start = exec.LookPath, startProgram
 
 func startProgram(name string, args []string) error {
+	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command -- opens the browser on our own address
 	cmd := exec.CommandContext(context.Background(), name, args...)
 	if err := cmd.Start(); err != nil {
 		return err

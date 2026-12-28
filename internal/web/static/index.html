@@ -76,7 +76,7 @@
 </aside>
 
 <main id="main" tabindex="-1" x-ref="main">
-<h1 class="title is-4" x-bind:class="browsing ? 'is-sr-only' : ''" x-text="title"></h1>
+<h1 class="title is-4" x-bind:class="browsing ? 'is-sr-only' : ''" x-text="title">DiscSelector</h1>
 
 <!-- ==================== my units ==================== -->
 <template x-if="page === 'welcome'">
@@ -194,7 +194,7 @@
         <tbody>
           <template x-for="d in rows" x-bind:key="d.slot">
             <tr x-bind:id="d.rowId" x-bind:class="rowClass(d)" x-bind:draggable="d.drag" x-on:dragstart="dragRow($event, d)" x-on:dragend="dragEnd()" x-on:dragover="dragOver($event, d)" x-on:dragleave="dragLeave(d)" x-on:drop.prevent="drop(d)">
-              <td class="pick"><input type="checkbox" x-show="!d.empty" x-bind:aria-label="d.pickText" x-bind:checked="isPicked(d.slot)" x-on:click="pick($event, d)"></td>
+              <td class="pick"><input type="checkbox" x-show="!d.empty" aria-label="Select disc" x-bind:aria-label="d.pickText" x-bind:checked="isPicked(d.slot)" x-on:click="pick($event, d)"></td>
               <th scope="row" x-text="d.id"></th>
               <td class="c-artist"><button type="button" class="link" x-show="d.artist" x-text="d.artist" x-on:click="editDisc(d.slot)"></button></td>
               <td class="c-title"><button type="button" class="link" x-show="d.name" x-text="d.name" x-on:click="editDisc(d.slot)"></button></td>
@@ -217,7 +217,7 @@
         </div>
       </div>
       <section class="box thetable" aria-labelledby="table-title" x-bind:class="overTable ? 'over' : ''" x-on:dragover="dragOverTable($event)" x-on:dragleave="overTable = false" x-on:drop.prevent="dropOnTable()">
-        <h2 id="table-title" x-text="tableTitle"></h2>
+        <h2 id="table-title" x-text="tableTitle">The table</h2>
         <p class="soft hint" x-text="tableHint"></p>
         <ul>
           <template x-for="l in table" x-bind:key="l.id">
@@ -287,7 +287,7 @@
             <button type="button" class="button is-small" x-show="info" x-on:click="unlinkChosen()">Remove link</button>
             <button type="button" class="delete" aria-label="Close details" x-on:click="chosen = null"></button>
           </div>
-          <h2 x-text="chosen.name"></h2>
+          <h2 x-text="chosen.name">Disc</h2>
           <img class="big" alt="Cover" x-show="chosen.cover" x-bind:src="chosen.cover">
           <p class="line" x-text="aboutLine"></p>
           <p class="line" x-show="infoLine" x-text="infoLine"></p>
@@ -364,7 +364,7 @@
       <fieldset class="field"><legend class="label">Design</legend>
         <div class="designs">
           <template x-for="d in designs" x-bind:key="d.id">
-            <label x-bind:title="d.name"><input type="radio" name="design" x-bind:value="d.id" x-bind:checked="d.id === print.design" x-on:change="setPrint('design', d.id)"><i class="swatch" x-bind:class="swatchClass(d)" x-bind:style="swatchStyle(d)"></i><span x-text="d.name"></span></label>
+            <label x-bind:title="d.name"><input type="radio" name="design" x-bind:value="d.id" x-bind:checked="d.id === print.design" x-on:change="setPrint('design', d.id)"><i class="swatch" x-bind:class="swatchClass(d)" x-bind:style="swatchStyle(d)"></i><span x-text="d.name">Design</span></label>
           </template>
         </div>
       </fieldset>
@@ -378,7 +378,7 @@
           <template x-for="o in orders" x-bind:key="o.id"><option x-bind:value="o.id" x-bind:selected="o.id === print.order" x-text="o.name"></option></template>
         </select></div></div></div>
       <div class="field"><label class="checkbox"><input type="checkbox" x-bind:checked="print.titleFirst" x-on:change="setPrint('titleFirst', $event.target.checked)"> Print as "Title - Artist"</label></div>
-      <div class="field"><label class="checkbox"><input type="checkbox" x-bind:checked="print.fullId" x-on:change="setPrint('fullId', $event.target.checked)"> <span x-text="fullIdText"></span></label></div>
+      <div class="field"><label class="checkbox"><input type="checkbox" x-bind:checked="print.fullId" x-on:change="setPrint('fullId', $event.target.checked)"> <span x-text="fullIdText">Print the full ID</span></label></div>
       <details>
         <summary>Titlesheet scaling tool</summary>
         <p>If the printed sheet is slightly too small or too big, print the test page and measure its rulers from 0 to 150.</p>
@@ -417,7 +417,7 @@
         <p class="block soft" x-show="reading" x-text="readingText"></p>
         <template x-if="found">
           <div aria-live="polite">
-            <h3 class="title is-6" x-text="foundTitle"></h3>
+            <h3 class="title is-6" x-text="foundTitle">Check before you import</h3>
             <div class="tags are-medium"><template x-for="s in stats" x-bind:key="s.text"><span class="tag" x-bind:class="s.cls"><b x-text="s.n"></b>&nbsp;<span x-text="s.text"></span></span></template></div>
             <div class="field" x-show="canOverwrite"><label class="checkbox"><input type="checkbox" x-bind:checked="impOptions.overwrite" x-on:change="impSet('overwrite', $event.target.checked)"> Replace discs that differ with the ones in this file</label></div>
             <div class="field" x-show="hasNewUnits">
@@ -432,8 +432,8 @@
               <thead><tr><th>Label</th><th>Name</th><th>Type</th><th>Discs</th></tr></thead>
               <tbody><template x-for="u in found.units" x-bind:key="u.label"><tr>
                 <th scope="row" x-text="u.label"></th>
-                <td><input class="input is-small" maxlength="80" x-show="u.new" x-bind:value="u.name" x-bind:aria-label="unitField('Name', u)" x-on:change="impName(u.label, $event.target.value)"><span x-show="!u.new" x-text="existing(u)"></span></td>
-                <td><div class="select is-small" x-show="u.new"><select x-bind:aria-label="unitField('Type', u)" x-on:change="impType(u.label, $event.target.value)">
+                <td><input class="input is-small" maxlength="80" x-show="u.new" aria-label="Name of unit" x-bind:value="u.name" x-bind:aria-label="unitField('Name', u)" x-on:change="impName(u.label, $event.target.value)"><span x-show="!u.new" x-text="existing(u)"></span></td>
+                <td><div class="select is-small" x-show="u.new"><select aria-label="Type of unit" x-bind:aria-label="unitField('Type', u)" x-on:change="impType(u.label, $event.target.value)">
                   <template x-for="t in types" x-bind:key="t.id"><option x-bind:value="t.id" x-bind:selected="t.id === u.type" x-text="typeChoice(t)"></option></template>
                 </select></div><span x-show="!u.new" x-text="typeName(u.type)"></span></td>
                 <td class="nowrap" x-text="rowsText(u)"></td>
@@ -442,8 +442,8 @@
             <details open x-show="found.problems.length > 0"><summary>Rows with a problem, not imported</summary><ul class="problems"><template x-for="p in problems" x-bind:key="p"><li x-text="p"></li></template></ul></details>
             <details x-bind:open="nothingFound"><summary>Columns in the file</summary>
               <div class="mapping"><template x-for="f in fields" x-bind:key="f.key"><div class="field">
-                <label class="label" x-bind:for="f.inputId" x-text="f.text"></label>
-                <div class="select is-small is-fullwidth"><select x-bind:id="f.inputId" x-on:change="impMap(f.key, $event.target.value)">
+                <label class="label" :for="f.inputId" x-text="f.text">Column</label>
+                <div class="select is-small is-fullwidth"><select :id="f.inputId" x-on:change="impMap(f.key, $event.target.value)">
                   <template x-for="c in fileColumns" x-bind:key="c.i"><option x-bind:value="c.i" x-bind:selected="isMapped(f.key, c.i)" x-text="c.text"></option></template>
                 </select></div></div></template></div>
               <div class="table-container"><table class="table is-narrow is-fullwidth"><thead><tr><template x-for="c in sampleHead" x-bind:key="c.i"><th x-text="c.text"></th></template></tr></thead>
@@ -500,7 +500,7 @@
     <p class="block" x-show="!local">The program can be reached from other computers, so the catalog can only be chosen when you start it: give the folder on the command line.</p>
     <div x-show="local">
       <form class="block" x-on:submit.prevent="createCatalog()">
-        <h2 class="title is-5" x-text="createHeading"></h2>
+        <h2 class="title is-5" x-text="createHeading">Create a catalog</h2>
         <div class="field"><label class="label" for="k-name">Name</label><input class="input" id="k-name" maxlength="100" required autocomplete="off" x-model="newCatalog.name"></div>
         <div class="field"><label class="label" for="k-in">In the folder</label>
           <div class="field has-addons">
@@ -510,7 +510,7 @@
         <button type="submit" class="button is-primary"><span class="icon"><svg aria-hidden="true"><use href="icons.svg#add"></use></svg></span><span>Create catalog</span></button>
       </form>
       <section class="block">
-        <h2 class="title is-5" x-text="openHeading"></h2>
+        <h2 class="title is-5" x-text="openHeading">Open a catalog</h2>
         <ul class="recent">
           <template x-for="f in otherCatalogs" x-bind:key="f.path">
             <li><span class="about"><strong x-text="f.name"></strong><br><small class="path" x-text="f.path"></small></span>
@@ -612,7 +612,7 @@
             <button type="button" class="button" x-show="cat.original" x-on:click="restoreCategory()" x-text="restoreText"></button>
           </div>
         </form>
-        <h2 class="title is-5" x-text="subHeading"></h2>
+        <h2 class="title is-5" x-text="subHeading">Sub-categories</h2>
         <p class="block soft" x-show="subNote" x-text="subNote"></p>
         <ul class="subs">
           <template x-for="s in cat.subs" x-bind:key="s.id">
@@ -644,11 +644,11 @@
     <p class="block">Covers, descriptions, cast and track lists can come from these web sites. Each needs a free key of your own. Only the titles you look up are sent to them.</p>
     <template x-for="s in sourceList" x-bind:key="s.id">
       <section class="box">
-        <h2 class="title is-5"><span x-text="s.name"></span> <span class="tag" x-bind:class="s.set ? 'is-success is-light' : ''" x-text="s.set ? 'Key saved' : 'No key'"></span></h2>
+        <h2 class="title is-5"><span x-text="s.name">Online source</span> <span class="tag" x-bind:class="s.set ? 'is-success is-light' : ''" x-text="s.set ? 'Key saved' : 'No key'">No key</span></h2>
         <p class="block"><span x-text="s.what"></span> <a target="_blank" rel="noopener" x-bind:href="s.url" x-text="s.where"></a></p>
         <form x-show="local" x-on:submit.prevent="saveKeys(s)">
           <template x-for="f in s.fields" x-bind:key="f.id">
-            <div class="field"><label class="label" x-bind:for="f.id" x-text="f.text"></label><input class="input" type="password" autocomplete="off" spellcheck="false" x-bind:id="f.id" x-model="newKeys[f.id]"></div>
+            <div class="field"><label class="label" :for="f.id" x-text="f.text">Key</label><input class="input" type="password" autocomplete="off" spellcheck="false" :id="f.id" x-model="newKeys[f.id]"></div>
           </template>
           <div class="buttons">
             <button type="submit" class="button is-primary" x-bind:class="testing === s.id ? 'is-loading' : ''">Save and test</button>
@@ -731,7 +731,7 @@
 <dialog class="modal" x-ref="discDialog" aria-labelledby="disc-title">
   <div class="modal-background"></div>
   <form class="modal-card" x-ref="discForm" x-on:submit.prevent="saveDisc(false)">
-    <header class="modal-card-head"><h2 class="modal-card-title" id="disc-title" x-text="discHeading"></h2><button type="button" class="delete" aria-label="Close" x-on:click="closeDialogs()"></button></header>
+    <header class="modal-card-head"><h2 class="modal-card-title" id="disc-title" x-text="discHeading">Disc</h2><button type="button" class="delete" aria-label="Close" x-on:click="closeDialogs()"></button></header>
     <section class="modal-card-body">
       <div class="field"><label class="label" for="d-title">Title</label><input class="input" id="d-title" maxlength="200" autocomplete="off" autofocus x-model="disc.title"></div>
       <div class="field"><label class="label" for="d-artist">Artist/Author</label><input class="input" id="d-artist" maxlength="200" autocomplete="off" x-model="disc.artist"></div>
@@ -765,14 +765,14 @@
 <dialog class="modal" x-ref="lookDialog" aria-labelledby="look-title">
   <div class="modal-background"></div>
   <div class="modal-card wide">
-    <header class="modal-card-head"><h2 class="modal-card-title" id="look-title" x-text="lookHeading"></h2><button type="button" class="delete" aria-label="Close" x-on:click="closeLook()"></button></header>
+    <header class="modal-card-head"><h2 class="modal-card-title" id="look-title" x-text="lookHeading">Look up</h2><button type="button" class="delete" aria-label="Close" x-on:click="closeLook()"></button></header>
     <section class="modal-card-body">
       <form class="lookform" x-on:submit.prevent="lookNow()">
         <div class="field"><label class="label" for="l-kind">Kind</label><div class="select is-fullwidth"><select id="l-kind" x-model="lookup.kind">
           <option value="video">Film or series</option><option value="movie">Film</option><option value="tv">Series</option><option value="music">Music</option>
         </select></div></div>
         <div class="field" x-show="lookup.kind === 'music'"><label class="label" for="l-artist">Artist</label><input class="input" id="l-artist" maxlength="200" autocomplete="off" x-model="lookup.artist"></div>
-        <div class="field"><label class="label" for="l-title" x-text="lookup.kind === 'music' ? 'Title or barcode' : 'Title'"></label><input class="input" id="l-title" maxlength="200" autocomplete="off" x-model="lookup.title"></div>
+        <div class="field"><label class="label" for="l-title" x-text="lookup.kind === 'music' ? 'Title or barcode' : 'Title'">Title</label><input class="input" id="l-title" maxlength="200" autocomplete="off" x-model="lookup.title"></div>
         <div class="field" x-show="lookup.kind !== 'music'"><label class="label" for="l-year">Year</label><input class="input" id="l-year" inputmode="numeric" maxlength="4" autocomplete="off" x-model="lookup.year"></div>
         <button type="submit" class="button is-primary" x-bind:class="lookup.busy ? 'is-loading' : ''">Search</button>
       </form>
@@ -795,7 +795,7 @@
 <dialog class="modal" x-ref="moveDialog" aria-labelledby="move-title">
   <div class="modal-background"></div>
   <form class="modal-card" x-on:submit.prevent="moveNow()">
-    <header class="modal-card-head"><h2 class="modal-card-title" id="move-title" x-text="moveHeading"></h2><button type="button" class="delete" aria-label="Close" x-on:click="closeDialogs()"></button></header>
+    <header class="modal-card-head"><h2 class="modal-card-title" id="move-title" x-text="moveHeading">Move discs</h2><button type="button" class="delete" aria-label="Close" x-on:click="closeDialogs()"></button></header>
     <section class="modal-card-body">
       <div class="field"><label class="label" for="m-unit">To storage unit</label><div class="select is-fullwidth"><select id="m-unit" autofocus x-model="move.unit" x-on:change="previewMove()">
         <template x-for="u in units" x-bind:key="u.id"><option x-bind:value="u.id" x-bind:selected="isMoveUnit(u)" x-text="freeText(u)"></option></template>
@@ -848,7 +848,7 @@
 <dialog class="modal" x-ref="folderDialog" aria-labelledby="folder-title">
   <div class="modal-background"></div>
   <div class="modal-card">
-    <header class="modal-card-head"><h2 class="modal-card-title" id="folder-title" x-text="folderHeading"></h2><button type="button" class="delete" aria-label="Close" x-on:click="closeDialogs()"></button></header>
+    <header class="modal-card-head"><h2 class="modal-card-title" id="folder-title" x-text="folderHeading">Open a catalog</h2><button type="button" class="delete" aria-label="Close" x-on:click="closeDialogs()"></button></header>
     <section class="modal-card-body">
       <div class="buttons"><template x-for="p in folders.places" x-bind:key="p.path"><button type="button" class="button is-small" x-text="p.name" x-on:click="browse(p.path)"></button></template></div>
       <form class="field has-addons" x-on:submit.prevent="browse(folders.path)">
@@ -875,7 +875,7 @@
 <dialog class="modal" x-ref="askDialog" aria-labelledby="ask-title">
   <div class="modal-background"></div>
   <div class="modal-card">
-    <header class="modal-card-head"><h2 class="modal-card-title" id="ask-title" x-text="ask.title"></h2></header>
+    <header class="modal-card-head"><h2 class="modal-card-title" id="ask-title" x-text="ask.title">Confirm</h2></header>
     <section class="modal-card-body"><p x-text="ask.text"></p></section>
     <footer class="modal-card-foot"><div class="buttons">
       <button type="button" class="button is-danger" x-text="ask.action" x-on:click="confirmed()"></button>

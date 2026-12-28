@@ -51,7 +51,8 @@ function start(answers = {}, hash = "") {
     },
     location, history: { back() {} }, scrollTo() {}, open() {}, clearTimeout, setTimeout: (f, ms) => setTimeout(f, ms).unref(), URLSearchParams, Intl, FormData, Blob, File, console, structuredClone,
   };
-  vm.runInNewContext(script, world, { filename: pathToFileURL(join(here, "static/app.js")).href });
+  // The project's own app.js runs in a sandbox here, never untrusted code.
+  vm.runInNewContext(script, world, { filename: pathToFileURL(join(here, "static/app.js")).href }); // NOSONAR
   const app = make();
   Object.assign(app, { $refs: refs, $nextTick: (f) => f?.(), $el: element() });
   return { app, calls, location, refs, world, streams };
@@ -73,7 +74,7 @@ test("every name the page uses is in the component", () => {
   const text = page.replace(/<!--[\s\S]*?-->/g, "");
   const missing = new Set();
   let n = 0;
-  for (const [, name, , raw] of text.matchAll(/\s(x-[\w:.-]+)=("|')(.*?)\2/g)) {
+  for (const [, name, , raw] of text.matchAll(/\s((?:x-[\w:.-]+|:[\w.-]+))=("|')(.*?)\2/g)) {
     if (name === "x-data" || name === "x-ref" || name === "x-cloak") continue;
     const local = new Set([...text.matchAll(/x-for="(\w+) in/g)].map((m) => m[1]));
     const code = raw.replace(/^\w+ in /, "").replace(/'[^']*'/g, "");

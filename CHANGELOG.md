@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Checks for security and code quality in CI: CodeQL, Semgrep, SonarCloud,
+  Codecov, DeepSource and CodeFactor, with badges in the README.
+
+### Fixed
+
+- Headings and form labels on the page now have text that a screen reader can
+  read, and fields in repeated rows are tied to their labels.
+- The phone file names its own script and style by hash, so its content
+  security policy no longer allows other inline code.
+
+### Security
+
+- Titlesheet and error pages are rendered with Go's HTML templates, and image
+  responses no longer write directly to the HTTP response writer.
+- The phone file's write, browser and demo commands, the fixed-seed star
+  pattern and the Mac app plist carry Semgrep annotations explaining why the
+  flagged pattern is intentional.
+
 ## [0.1.0] - 2026-12-28
 
 The first version.

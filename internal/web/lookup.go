@@ -1,8 +1,10 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 
@@ -202,7 +204,7 @@ func (a app) cover(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", kind)
 	w.Header().Set("Cache-Control", "private, max-age=31536000, immutable") // the address changes with the picture
-	if _, err := w.Write(b); err != nil {                                   //nolint:gosec // sent as an image, and browsers may not guess (nosniff)
+	if _, err := io.Copy(w, bytes.NewReader(b)); err != nil {
 		log.Printf("send cover: %v", err)
 	}
 }

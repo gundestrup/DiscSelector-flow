@@ -58,6 +58,7 @@ func startChrome(ctx context.Context, work string) (*chrome, error) {
 	if err != nil {
 		return nil, err
 	}
+	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command -- Chrome from CHROME or a fixed path
 	c := &chrome{cmd: exec.CommandContext(ctx, program, args...), out: out, in: bufio.NewReader(in)}
 	c.cmd.ExtraFiles = []*os.File{theirIn, theirOut} // 3 and 4, as Chrome expects
 	err = c.cmd.Start()

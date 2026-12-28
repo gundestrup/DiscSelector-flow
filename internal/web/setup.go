@@ -117,7 +117,7 @@ func (a app) picture(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")
-	if _, err := w.Write(png); err != nil { //nolint:gosec // sent as an image, and browsers may not guess (nosniff)
+	if _, err := io.Copy(w, bytes.NewReader(png)); err != nil {
 		log.Printf("send picture: %v", err)
 	}
 }

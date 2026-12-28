@@ -7,7 +7,7 @@ docs/assets/headline.svg with the logo for the README, and internal/sheet/mark.s
 the same with INK and ACCENT for the colours, for the printed pages. Needs the three fonts in
 assets/fonts/, which git ignores. Run it from the repository root after a change.
 """
-import re, struct
+import struct
 
 FONTS = "assets/fonts/"
 PARTS = [("disc", "Disc", "Expanse.otf"), ("sel", "Selector", "Protomolecule.ttf"), ("flow", "-flow", "Orbitron-Bold.ttf")]
@@ -123,8 +123,11 @@ def main():
     with open("internal/web/static/wordmark.svg", "w") as f:
         f.write(f'<svg xmlns="http://www.w3.org/2000/svg">\n  <!-- Made by scripts/draw-headline.py. The colours come from app.css. -->\n  <symbol id="name" viewBox="{box}">\n'
                 f'    <path fill="currentColor" d="{paths["disc"]}"/>\n    <path fill="var(--selector)" d="{paths["sel"]}"/>\n    <path fill="currentColor" d="{paths["flow"]}"/>\n  </symbol>\n</svg>\n')
+    # The inner shapes of the logo, without the outer <svg> and the <title> and
+    # <desc> that only describe the file.
     with open("internal/web/static/logo.svg") as f:
-        logo = re.sub(r"\s*<(title|desc).*?</\1>|</?svg.*?>", "", f.read(), flags=re.S).strip()
+        lines = f.read().splitlines()
+    logo = "\n".join(line for line in lines if not line.lstrip().startswith(("<svg", "</svg", "<title", "</title", "<desc", "</desc"))).strip()
     with open("docs/assets/headline.svg", "w") as f:
         f.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width + 210} 176" role="img" aria-label="DiscSelector-flow">\n'
                 '  <style>.a { fill: #142136 } .b { fill: #e65c00 } @media (prefers-color-scheme: dark) { .a { fill: #f0f4f8 } .b { fill: #ff7a1f } }</style>\n'

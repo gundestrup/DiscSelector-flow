@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -388,6 +389,7 @@ func (f *film) encode(ctx context.Context, out string) error {
 	done := make(chan error)
 	for _, j := range jobs {
 		go func() {
+			// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command -- img2webp and ffmpeg are fixed names
 			b, err := exec.CommandContext(ctx, j[0], j[1:]...).CombinedOutput()
 			if err != nil {
 				err = fmt.Errorf("%s: %w: %s", j[0], err, b)
@@ -415,10 +417,10 @@ func serve(ctx context.Context, h func(self string) http.Handler) (*http.Server,
 	if err != nil {
 		return nil, "", err
 	}
-	url := "http://" + ln.Addr().String()
-	s := &http.Server{Handler: h(url), ReadHeaderTimeout: 10 * time.Second}
+	at := (&url.URL{Scheme: "http", Host: ln.Addr().String()}).String()
+	s := &http.Server{Handler: h(at), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = s.Serve(ln) }()
-	return s, url, nil
+	return s, at, nil
 }
 
 func download(ctx context.Context, url, file string) error {

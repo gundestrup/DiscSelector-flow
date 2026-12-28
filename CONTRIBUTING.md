@@ -31,6 +31,24 @@ CodeQL, Semgrep, Codecov, SonarCloud, DeepSource and CodeFactor report on the sa
 pushes and pull requests.
 Note what changes for users under *Unreleased* in [CHANGELOG.md](CHANGELOG.md).
 
+## Checks in CI
+
+| Check | Where | Needs |
+| --- | --- | --- |
+| Tests, lint, race detector, coverage, fuzz | `.github/workflows/ci.yml` | — |
+| CodeQL | GitHub default setup | — |
+| Semgrep | `.github/workflows/semgrep.yml` | `SEMGREP_APP_TOKEN` secret |
+| SonarCloud | `.github/workflows/ci.yml` (`sonar` job) | `SONAR_TOKEN` secret |
+| Codecov | `.github/workflows/ci.yml` (`check` job) | — (OIDC tokenless for public repos) |
+| DeepSource | `.github/workflows/ci.yml` (`check` job) | — (OIDC) |
+| CodeFactor | GitHub App | — |
+
+The Semgrep and SonarCloud steps skip themselves while their token is absent.
+SonarCloud's Automatic Analysis must be off for the CI scan to upload. The
+exclusions and analysis settings live in `sonar-project.properties`,
+`.sonarcloud.properties`, `.deepsource.toml`, `.semgrepignore`, `codecov.yml`
+and `.codefactor.yml`.
+
 ## How the parts fit together
 
 ```text

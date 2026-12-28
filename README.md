@@ -218,7 +218,8 @@ TMDB and Discogs. The click tests have a home folder, a port and a browser profi
 `coverage/failed.png` shows the screen. No test can see the menu bar icon or a real browser window: look at those.
 GitHub runs the tests on Windows, macOS and Linux (`.github/workflows/ci.yml`), together with `golangci-lint`, the race
 detector and a short fuzz test of the importer. CodeQL, Semgrep, Codecov, SonarCloud, DeepSource and CodeFactor run on
-the same pushes and pull requests.
+the same pushes and pull requests; their settings are in `.github/workflows/`, `sonar-project.properties`,
+`.deepsource.toml`, `.semgrepignore`, `codecov.yml` and `.codefactor.yml`.
 
 The interface uses [Bulma](https://bulma.io) and the CSP build of [Alpine.js](https://alpinejs.dev), both MIT licensed.
 They are committed in `internal/web/static/vendor/`, so the app works offline and Node is only needed to update them:

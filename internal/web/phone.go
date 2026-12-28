@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/base64"
 	"encoding/json"
@@ -23,6 +24,21 @@ import (
 
 //go:embed phone.html
 var phonePage string
+
+// The phone page keeps its style and script inside the file. Its policy names
+// those two blocks by hash, so that it allows no other inline code.
+var phoneHashes = sync.OnceValues(func() (style, script string) {
+	hash := func(tag string) string {
+		_, rest, found := strings.Cut(phonePage, "<"+tag+">")
+		block, _, closed := strings.Cut(rest, "</"+tag+">")
+		if !found || !closed {
+			return "'none'"
+		}
+		sum := sha256.Sum256([]byte(block))
+		return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+	}
+	return hash("style"), hash("script")
+})
 
 //go:embed static/tmdb.svg
 var tmdbLogo []byte
@@ -84,9 +100,13 @@ func (a app) phone(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="my-discs-%s.html"`, data.Made))
-	before, rest, _ := strings.Cut(phonePage, "<!--LIST-->")
+	style, script := phoneHashes()
+	page := strings.NewReplacer("__STYLE_HASH__", style, "__SCRIPT_HASH__", script).Replace(phonePage)
+	before, rest, _ := strings.Cut(page, "<!--LIST-->")
 	middle, after, _ := strings.Cut(rest, "<!--DATA-->")
 	for _, part := range []string{before, list.String(), middle, string(b), after} {
+		// The page is static, the list is escaped and the JSON escapes <.
+		// nosemgrep: go.lang.security.audit.xss.no-io-writestring-to-responsewriter.no-io-writestring-to-responsewriter
 		if _, err := io.WriteString(w, part); err != nil {
 			log.Printf("phone page: %v", err)
 			return
