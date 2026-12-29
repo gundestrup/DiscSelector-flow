@@ -52,7 +52,7 @@ const SPY = `(() => {
 
 // Finds what a person would click: by its words, its label or a CSS selector.
 const FIND = `(what, inside) => {
-  const seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
+  const seen = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && e.checkVisibility(); };
   const open = [...document.querySelectorAll("dialog[open]")].at(-1);
   const root = inside === "dialog" ? open : inside ? document.querySelector(inside) : open ?? document;
   if (!root) return null;

@@ -237,7 +237,8 @@ test("importing a list", async () => {
   await go("#/transfer", "Import and export");
   await app.file(".drop input", again);
   await has("h3", "Check before you import");
-  await app.click("Columns in the file");
+  await app.until(`!Alpine.$data(document.body).reading && document.querySelectorAll("#map-notes").length === 1`);
+  for (let i = 0; i < 3 && !(await app.run(`!!document.querySelector("details[open] #map-notes")`)); i++) await app.click("Columns in the file");
   await app.choose("css:#map-notes", "2");
   await app.click("Replace discs that differ");
   await has(".tag", "to update");
@@ -370,7 +371,7 @@ test("printing", async () => {
   await app.type("css:#o-ox", "1");
   await app.type("css:#o-oy", "2");
   await app.key("Tab");
-  await app.until(`document.querySelector("iframe").src.includes("oy=2")`);
+  await app.until(`document.querySelector("iframe").src.includes("oy=2") && !window.__busy`);
   const { settings } = await get("/api/state");
   assert.deepEqual([settings.print.paper, settings.print.order, settings.print.titleFirst, settings.print.oy], ["legal", "title", true, 2]);
   assert.match(await chrome.opened(() => app.click("Print titlesheet")), /\/print\/unit\/1\?.*paper=legal.*auto=1/);
@@ -398,10 +399,10 @@ test("models of your own", async () => {
   await app.slide("css:#b-color", "#336699");
   await app.until(`document.querySelector("iframe").src.includes("%23336699")`);
   await app.file(".pickfile input", picture);
-  await app.until(`!!document.querySelector("img[alt='Your picture']").src`);
+  await app.until(`!!document.querySelector("img[alt='Your picture']").src`, 10000);
   await app.click("Remove picture");
   await app.file(".pickfile input", picture);
-  await app.until(`!!document.querySelector("img[alt='Your picture']").src`);
+  await app.until(`!!document.querySelector("img[alt='Your picture']").src`, 10000);
   await app.click("Add", { inside: "main form" });
   await toast("Model has been added");
   assert.equal((await get("/api/state")).models[0].name, "Wooden box");

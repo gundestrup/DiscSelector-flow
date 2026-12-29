@@ -108,6 +108,7 @@ let infos = {}; // what TMDB and Discogs know, by key
 let todo = []; // titles without any of that
 let lookDone = null; // gets the title chosen in the lookup window
 let looked = 0; // the latest search there; slower, older ones are dropped
+let settingsSave = Promise.resolve(); // saves go in order, so the newest settings stay
 let alive = null; // held open: it tells the program that there still is a window
 
 const NAV = [
@@ -211,7 +212,13 @@ document.addEventListener("alpine:init", () => {
     async saveSettings(patch) {
       const before = this.settings;
       this.settings = { ...before, ...patch };
-      try { await api("PUT", "/api/settings", this.settings); } catch (e) { this.settings = before; throw e; }
+      const mine = this.settings, previous = settingsSave;
+      const save = (async () => {
+        try { await previous; } catch { /* a failed save must not stop the next */ }
+        return api("PUT", "/api/settings", this.settings);
+      })();
+      settingsSave = save;
+      try { await save; } catch (e) { if (this.settings === mine) this.settings = before; throw e; }
     },
 
     /* ---------- frame ---------- */
