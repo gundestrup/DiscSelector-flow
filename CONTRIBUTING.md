@@ -46,8 +46,8 @@ Note what changes for users under *Unreleased* in [CHANGELOG.md](CHANGELOG.md).
 The Semgrep and SonarCloud steps skip themselves while their token is absent.
 SonarCloud's Automatic Analysis must be off for the CI scan to upload. The
 exclusions and analysis settings live in `sonar-project.properties`,
-`.sonarcloud.properties`, `.deepsource.toml`, `.semgrepignore`, `codecov.yml`
-and `.codefactor.yml`.
+`.sonarcloud.properties`, `.semgrepignore`, `codecov.yml` and `.codefactor.yml`.
+DeepSource keeps its settings and ignore rules in its own dashboard.
 
 ## How the parts fit together
 
