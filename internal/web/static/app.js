@@ -842,13 +842,13 @@ document.addEventListener("alpine:init", () => {
     removePicture() { picture = null; this.model.shown = null; },
     saveModel() {
       return this.attempt(async () => {
-        const { id, name, capacity, w, h, cols, pages, overview, color, shown } = this.model;
+        const { id, name, capacity, w, h, cols, pages, overview, color, shown: hasPicture } = this.model;
         const had = this.model.picture > 0;
         const body = { name, capacity: Number(capacity), w: Number(w), h: Number(h), cols: Number(cols), pages: Number(pages), overview: Boolean(overview) && Number(pages) > 1, color };
         const saved = await api(id ? "PUT" : "POST", "/api/models" + (id ? "/" + id : ""), body);
         this.model.id = saved.id; // or a second try would add it twice
         if (picture) await api("PUT", `/api/models/${saved.id}/picture`, picture);
-        else if (had && !shown) await api("DELETE", `/api/models/${saved.id}/picture`);
+        else if (had && !hasPicture) await api("DELETE", `/api/models/${saved.id}/picture`);
         await this.reload();
         this.go("#/models");
         this.notify(id ? "Model has been updated." : "Model has been added. You can choose it for a storage unit now.");
@@ -1352,7 +1352,7 @@ document.addEventListener("alpine:init", () => {
         try { await Promise.all([this.preview(), wait(150)]); } finally { this.reading = ""; }
       });
     },
-    async sendImport(commit) {
+    sendImport(commit) {
       const f = new FormData();
       f.append("options", JSON.stringify(this.impOptions));
       if (commit) f.append("commit", "1");
@@ -1361,9 +1361,9 @@ document.addEventListener("alpine:init", () => {
     },
     // preview shows what an import would do; the server stores nothing.
     async preview() {
-      const file = importFile, turn = ++previews;
+      const file = importFile, mine = ++previews;
       const r = await this.sendImport(false);
-      if (file === importFile && turn === previews) this.found = Object.freeze(r); // else a newer one is on its way
+      if (file === importFile && mine === previews) this.found = Object.freeze(r); // else a newer one is on its way
     },
     impSet(key, value) { this.impOptions[key] = value; return this.attempt(() => this.preview()); },
     impDefault(type) { this.impOptions.types = {}; return this.impSet("defaultType", type); },
