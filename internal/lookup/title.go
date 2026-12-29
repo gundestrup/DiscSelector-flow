@@ -26,49 +26,67 @@ var (
 func Guess(artist, title, category, subcategory string) Query {
 	q := Query{Title: title, Artist: artist, Kind: kindOf(category, subcategory)}
 	if q.Kind != "music" {
-		if m := years.FindStringSubmatch(q.Title); m != nil {
-			q.Year, _ = strconv.Atoi(m[1])
-			q.Title = years.ReplaceAllString(q.Title, " ")
-			if q.Kind == "video" {
-				q.Kind = "tv"
-			}
-		}
+		takeYears(&q)
 	}
 	if m := oneYear.FindStringSubmatch(q.Title); m != nil && q.Year == 0 {
 		q.Year, _ = strconv.Atoi(m[1])
 		q.Title = oneYear.ReplaceAllString(q.Title, " ")
 	}
 	if q.Kind != "music" {
-		if cut := episodes.ReplaceAllString(q.Title, ""); cut != q.Title && tidy(cut) != "" {
-			q.Title = cut
-			if q.Kind == "video" {
-				q.Kind = "tv"
-			}
-		}
-		if cut := season.ReplaceAllString(q.Title, ""); cut != q.Title && tidy(cut) != "" {
-			q.Whole, q.Title = tidy(q.Title), cut
-		}
+		takeSeason(&q)
 	}
-	for { // "disc 2 bonus" has two
-		cut := discNumber.ReplaceAllString(q.Title, "")
-		if cut == q.Title || tidy(cut) == "" {
-			break
-		}
-		q.Title = cut
-	}
-	if cut := brackets.ReplaceAllString(q.Title, " "); tidy(cut) != "" {
-		q.Title = cut
-	}
-	q.Title = tidy(q.Title)
-	if m := article.FindStringSubmatch(q.Title); m != nil {
-		q.Title = m[2] + " " + m[1]
-	}
+	q.Title = bare(q.Title)
 	if q.Kind == "music" && q.Artist == "" {
 		if by, title, ok := strings.Cut(q.Title, " - "); ok {
 			q.Artist, q.Title = strings.TrimSpace(by), strings.TrimSpace(title)
 		}
 	}
 	return q
+}
+
+// takeYears moves the years of a series from the title to the year.
+func takeYears(q *Query) {
+	m := years.FindStringSubmatch(q.Title)
+	if m == nil {
+		return
+	}
+	q.Year, _ = strconv.Atoi(m[1])
+	q.Title = years.ReplaceAllString(q.Title, " ")
+	if q.Kind == "video" {
+		q.Kind = "tv"
+	}
+}
+
+// takeSeason cuts episodes and seasons off the title, unless nothing is left.
+func takeSeason(q *Query) {
+	if cut := episodes.ReplaceAllString(q.Title, ""); cut != q.Title && tidy(cut) != "" {
+		q.Title = cut
+		if q.Kind == "video" {
+			q.Kind = "tv"
+		}
+	}
+	if cut := season.ReplaceAllString(q.Title, ""); cut != q.Title && tidy(cut) != "" {
+		q.Whole, q.Title = tidy(q.Title), cut
+	}
+}
+
+// bare is a title without disc numbers and brackets, and with its article in front.
+func bare(title string) string {
+	for { // "disc 2 bonus" has two
+		cut := discNumber.ReplaceAllString(title, "")
+		if cut == title || tidy(cut) == "" {
+			break
+		}
+		title = cut
+	}
+	if cut := brackets.ReplaceAllString(title, " "); tidy(cut) != "" {
+		title = cut
+	}
+	title = tidy(title)
+	if m := article.FindStringSubmatch(title); m != nil {
+		return m[2] + " " + m[1]
+	}
+	return title
 }
 
 func tidy(s string) string {
@@ -136,30 +154,19 @@ func alike(a, b []string) bool {
 	return short > 1 && 2*short >= long && within(a, b)
 }
 
+// titled reports whether title, as words, is the name of x or its original name.
+func titled(x Candidate, title []string) bool {
+	joined := strings.Join(title, "")
+	return joined != "" && (strings.Join(words(x.Title), "") == joined || strings.Join(words(x.original), "") == joined)
+}
+
 // sure picks the candidate it must be, or none: a wrong cover is worse than a
 // question to the user.
 func sure(q Query, list []Candidate) string {
-	title := words(q.Title)
-	same := func(x Candidate) bool {
-		joined := strings.Join(title, "")
-		return joined != "" && (strings.Join(words(x.Title), "") == joined || strings.Join(words(x.original), "") == joined)
+	if q.Kind == "music" {
+		return sureAlbum(q, list)
 	}
-	var hits, near []Candidate
-	for _, x := range list {
-		if q.Kind == "music" {
-			if same(x) && within(words(q.Artist), words(x.By)) {
-				return x.Key // the albums come in order of relevance
-			}
-			continue
-		}
-		right := q.Year == 0 || closeTo(x.Year, q.Year)
-		if same(x) && right {
-			hits = append(hits, x)
-		}
-		if q.Year > 0 && right && (alike(title, words(x.Title)) || alike(title, words(x.original))) {
-			near = append(near, x)
-		}
-	}
+	hits, near := matches(q, list)
 	if len(hits) == 0 && len(near) == 1 { // other words, but the year fits and nothing else does
 		return near[0].Key
 	}
@@ -172,4 +179,33 @@ func sure(q Query, list []Candidate) string {
 		return hits[0].Key
 	}
 	return ""
+}
+
+// sureAlbum takes the first that fits: albums come in order of relevance.
+func sureAlbum(q Query, list []Candidate) string {
+	title, by := words(q.Title), words(q.Artist)
+	for _, x := range list {
+		if titled(x, title) && within(by, words(x.By)) {
+			return x.Key
+		}
+	}
+	return ""
+}
+
+// matches finds the films and series of the right year: hits have the same
+// title, and near ones a title much like it.
+func matches(q Query, list []Candidate) (hits, near []Candidate) {
+	title := words(q.Title)
+	for _, x := range list {
+		if q.Year != 0 && !closeTo(x.Year, q.Year) {
+			continue
+		}
+		if titled(x, title) {
+			hits = append(hits, x)
+		}
+		if q.Year > 0 && (alike(title, words(x.Title)) || alike(title, words(x.original))) {
+			near = append(near, x)
+		}
+	}
+	return hits, near
 }

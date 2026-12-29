@@ -69,38 +69,95 @@ func signature(w, h float64, taken box, on signed) string {
 	return out
 }
 
+// apart is the room in mm from the name to the address.
+const apart = 4.0
+
+func markWidth(tall float64) float64 { return tall * markW / markH }
+
+func bothWidth(tall float64) float64 { return markWidth(tall) + apart + addressWidth(tall) }
+
 // sign puts the logo, the name and the address on the frame of a titlesheet, where
 // the originals have their own print: at the bottom, or else at the top. It keeps
 // clear of everything else, and leaves out what does not fit.
-func sign(b *strings.Builder, s Sheet, d Design, heading string) (on signed) {
-	const (
-		tallest, smallest, step = 4.6, 2.4, .1 // mm
-		clear                   = .7
-		apart                   = 4.0 // from the name to the address
-	)
+func sign(b *strings.Builder, s Sheet, d Design, heading string) signed {
 	if len(s.Outline) == 0 || len(s.Panels) == 0 {
-		return on
+		return signed{}
 	}
 	piece := s.Outline[len(s.Outline)-1] // where there are several, on the last
-	px0, py0, px1, py1 := bounds(piece)
-	taken := s.taken(heading)
-	fits := func(a box) bool {
-		a = a.grown(clear)
-		for _, p := range [][2]float64{{a.x0, a.y0}, {a.x1, a.y0}, {a.x0, a.y1}, {a.x1, a.y1}} {
-			if !inside(piece, p) {
-				return false
-			}
-		}
-		return !slices.ContainsFunc(taken, a.meets)
+	g := signer{b: b, s: s, piece: piece, taken: s.taken(heading)}
+	g.ink, g.accent = signInks(s, d)
+	left, right := g.edges()
+	if a, ok := g.find(markWidth, left, true, false); ok {
+		g.putMark(a)
+	} else if a, ok := g.find(markWidth, right, false, false); ok {
+		g.putMark(a)
 	}
+	if a, ok := g.find(addressWidth, right, false, false); ok {
+		g.putAddress(a)
+	}
+	if !g.on.mark && !g.on.address {
+		if a, ok := g.find(bothWidth, right, false, true); ok {
+			tall := a.y1 - a.y0
+			g.putMark(box{a.x0, a.y0, a.x0 + markWidth(tall), a.y1})
+			g.putAddress(box{a.x1 - addressWidth(tall), a.y0, a.x1, a.y1})
+		}
+	}
+	if !g.on.mark {
+		if a, ok := g.find(markWidth, right, false, true); ok {
+			g.putMark(a)
+		}
+	}
+	if !g.on.address {
+		if a, ok := g.find(addressWidth, right, false, true); ok {
+			g.putAddress(a)
+		}
+	}
+	return g.on
+}
 
-	// The edges to stand at: those of the columns, at the notches too.
-	var left, right []float64
+// signInks are the colours that can be read on the frame.
+func signInks(s Sheet, d Design) (ink, accent string) {
+	switch {
+	case s.Style == "label", d.Color == "#ffffff":
+		return text, "#e65c00"
+	case d.defs == nil && dark(d.Color):
+		return d.ink, "#ff7a1f"
+	}
+	return d.ink, d.ink
+}
+
+// signer finds room on a titlesheet for the logo, the name and the address.
+type signer struct {
+	b           *strings.Builder
+	s           Sheet
+	piece       [][2]float64 // the part of the sheet to sign
+	taken       []box
+	ink, accent string
+	on          signed
+}
+
+func (g *signer) putMark(a box) {
+	g.b.WriteString(drawMark(a, g.ink, g.accent))
+	g.on.mark = true
+	g.taken = append(g.taken, a.grown(apart/2))
+}
+
+func (g *signer) putAddress(a box) {
+	g.b.WriteString(drawAddress(a, g.ink))
+	g.on.address = true
+	g.taken = append(g.taken, a.grown(apart/2))
+}
+
+// edges are the places to stand at, from the outside in: the edges of the
+// columns, at the notches too.
+func (g *signer) edges() (left, right []float64) {
+	s := g.s
 	for _, p := range s.Panels {
 		left, right = append(left, p.L), append(right, p.R)
 	}
 	if s.Style == "album" {
-		left, right = []float64{px0 + 4.7}, []float64{px1 - 4.7}
+		x0, _, x1, _ := bounds(g.piece)
+		left, right = []float64{x0 + 4.7}, []float64{x1 - 4.7}
 	}
 	for _, n := range s.Notches {
 		right = append(right, n[0]-1.5)
@@ -113,107 +170,79 @@ func sign(b *strings.Builder, s Sheet, d Design, heading string) (on signed) {
 	slices.Sort(left)
 	slices.Sort(right)
 	slices.Reverse(right)
+	return left, right
+}
 
-	// middle is the height between the columns and the edge of the sheet.
-	middle := func(x0, x1 float64, top bool) float64 {
-		if s.Style == "album" {
-			if top {
-				return py0 + 2.35
-			}
-			return py1 - 2.35
+// find takes the first edge, unless there is much more room at a later one.
+func (g *signer) find(width func(tall float64) float64, edges []float64, fromLeft, top bool) (best box, ok bool) {
+	for _, x := range edges {
+		if a := g.largest(width, x, fromLeft, top); (a.y1-a.y0)*.75 > best.y1-best.y0 {
+			best = a
 		}
-		if s.Style == "label" && !top { // beside the name of the unit
-			return s.Panels[len(s.Panels)-1].B + 2.3
-		}
-		if t := s.TitleBar; t != nil && (t[1] < s.H/2) == top {
-			return t[1] + t[3]/2
-		}
-		edge := py0
-		if !top {
-			edge = py1
-		}
-		near := (py0 + py1) / 2
-		for _, p := range s.Panels {
-			switch {
-			case p.R <= x0 || p.L >= x1 || p.B < py0 || p.T > py1:
-			case top:
-				near = min(near, p.T)
-			default:
-				near = max(near, p.B)
-			}
-		}
-		return (near + edge) / 2
 	}
-	// largest is the largest box that fits at the edge x.
-	largest := func(width func(tall float64) float64, x float64, fromLeft, top bool) (a box) {
-		for tall := tallest; tall >= smallest; tall -= step {
-			a = box{x0: x, x1: x + width(tall)}
-			if !fromLeft {
-				a.x0, a.x1 = x-width(tall), x
-			}
-			y := middle(a.x0, a.x1, top)
-			a.y0, a.y1 = y-tall/2, y+tall/2
-			if fits(a) {
-				return a
-			}
-		}
-		return box{}
-	}
-	// find takes the first edge, unless there is much more room at a later one.
-	find := func(width func(tall float64) float64, edges []float64, fromLeft, top bool) (best box, ok bool) {
-		for _, x := range edges {
-			if a := largest(width, x, fromLeft, top); (a.y1-a.y0)*.75 > best.y1-best.y0 {
-				best = a
-			}
-		}
-		return best, best != box{}
-	}
-	markWidth := func(tall float64) float64 { return tall * markW / markH }
-	both := func(tall float64) float64 { return markWidth(tall) + apart + addressWidth(tall) }
+	return best, best != box{}
+}
 
-	ink, accent := d.ink, d.ink
-	switch {
-	case s.Style == "label", d.Color == "#ffffff":
-		ink, accent = text, "#e65c00"
-	case d.defs == nil && dark(d.Color):
-		accent = "#ff7a1f"
-	}
-	put := func(a box, isMark bool) {
-		if isMark {
-			b.WriteString(drawMark(a, ink, accent))
-			on.mark = true
-		} else {
-			b.WriteString(drawAddress(a, ink))
-			on.address = true
+// largest is the largest box that fits at the edge x.
+func (g *signer) largest(width func(tall float64) float64, x float64, fromLeft, top bool) box {
+	const tallest, smallest, step = 4.6, 2.4, .1 // mm
+	for tall := tallest; tall >= smallest; tall -= step {
+		a := box{x0: x, x1: x + width(tall)}
+		if !fromLeft {
+			a.x0, a.x1 = x-width(tall), x
 		}
-		taken = append(taken, a.grown(apart/2))
-	}
-	if a, ok := find(markWidth, left, true, false); ok {
-		put(a, true)
-	} else if a, ok := find(markWidth, right, false, false); ok {
-		put(a, true)
-	}
-	if a, ok := find(addressWidth, right, false, false); ok {
-		put(a, false)
-	}
-	if !on.mark && !on.address {
-		if a, ok := find(both, right, false, true); ok {
-			tall := a.y1 - a.y0
-			put(box{a.x0, a.y0, a.x0 + markWidth(tall), a.y1}, true)
-			put(box{a.x1 - addressWidth(tall), a.y0, a.x1, a.y1}, false)
+		y := g.middle(a.x0, a.x1, top)
+		a.y0, a.y1 = y-tall/2, y+tall/2
+		if g.fits(a) {
+			return a
 		}
 	}
-	if !on.mark {
-		if a, ok := find(markWidth, right, false, true); ok {
-			put(a, true)
+	return box{}
+}
+
+// middle is the height between the columns and the edge of the sheet.
+func (g *signer) middle(x0, x1 float64, top bool) float64 {
+	s := g.s
+	_, py0, _, py1 := bounds(g.piece)
+	edge := py1
+	if top {
+		edge = py0
+	}
+	if s.Style == "album" {
+		if top {
+			return edge + 2.35
+		}
+		return edge - 2.35
+	}
+	if s.Style == "label" && !top { // beside the name of the unit
+		return s.Panels[len(s.Panels)-1].B + 2.3
+	}
+	if t := s.TitleBar; t != nil && (t[1] < s.H/2) == top {
+		return t[1] + t[3]/2
+	}
+	near := (py0 + py1) / 2
+	for _, p := range s.Panels {
+		switch {
+		case p.R <= x0 || p.L >= x1 || p.B < py0 || p.T > py1:
+		case top:
+			near = min(near, p.T)
+		default:
+			near = max(near, p.B)
 		}
 	}
-	if !on.address {
-		if a, ok := find(addressWidth, right, false, true); ok {
-			put(a, false)
+	return (near + edge) / 2
+}
+
+// fits tells whether a is on the sheet and clear of everything on it.
+func (g *signer) fits(a box) bool {
+	const clear = .7 // mm
+	a = a.grown(clear)
+	for _, p := range [][2]float64{{a.x0, a.y0}, {a.x1, a.y0}, {a.x0, a.y1}, {a.x1, a.y1}} {
+		if !inside(g.piece, p) {
+			return false
 		}
 	}
-	return on
+	return !slices.ContainsFunc(g.taken, a.meets)
 }
 
 // taken is every part of a sheet with something on it.

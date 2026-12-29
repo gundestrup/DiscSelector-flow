@@ -81,7 +81,7 @@ export async function startChrome({ width = 1300, height = 900 } = {}) {
     rest = parts.pop();
     for (const p of parts) {
       const m = JSON.parse(p);
-      if (!m.id) { for (const l of [...listeners]) l(m); continue; }
+      if (!m.id) { for (const l of listeners.slice()) l(m); continue; }
       const { done, fail, method } = waiting.get(m.id);
       waiting.delete(m.id);
       if (m.error) fail(new Error(`${method}: ${m.error.message}`)); else done(m.result);

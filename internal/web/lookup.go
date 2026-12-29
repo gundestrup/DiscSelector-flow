@@ -36,7 +36,7 @@ func (s *Server) lookupRoutes(always func(string, handler), api func(string, fun
 		return s.find.Find(r.Context(), q)
 	})
 	always("POST /api/lookup/take", s.take)
-	api("GET /api/lookup/todo", s.todo)
+	api("GET /api/lookup/todo", s.pending)
 	api("POST /api/lookup/unlink", func(a app, r *http.Request) (any, error) {
 		discs, err := decode[[]store.DiscRef](r)
 		if err != nil {
@@ -118,23 +118,23 @@ func (s *Server) take(r *http.Request) (any, error) {
 	return info, errors.Join(closed, err)
 }
 
-// todo is a title to look up for one or more discs.
-type todo struct {
+// pending is a title to look up for one or more discs.
+type pending struct {
 	Key   string          `json:"key"` // known, but it was too old to keep
 	Name  string          `json:"name"`
 	Query lookup.Query    `json:"query"`
 	Discs []store.DiscRef `json:"discs"`
 }
 
-// todo lists the discs nothing is known about, as far as a source can help.
+// pending lists the discs nothing is known about, as far as a source can help.
 // Discs of one series are together, so that it is asked only once.
-func (s *Server) todo(a app, r *http.Request) (any, error) {
+func (s *Server) pending(a app, r *http.Request) (any, error) {
 	infos, discs, err := a.everything(r.Context())
 	if err != nil {
 		return nil, err
 	}
 	has := s.find.Has()
-	out, at := []*todo{}, map[string]*todo{}
+	out, at := []*pending{}, map[string]*pending{}
 	for _, d := range discs {
 		if infos[d.Info].Fetched != 0 {
 			continue
@@ -149,7 +149,7 @@ func (s *Server) todo(a app, r *http.Request) (any, error) {
 		}
 		group := d.Info + q.Group()
 		if at[group] == nil {
-			at[group] = &todo{Key: d.Info, Name: d.Title, Query: q}
+			at[group] = &pending{Key: d.Info, Name: d.Title, Query: q}
 			if d.Artist != "" {
 				at[group].Name = d.Artist + " - " + d.Title
 			}

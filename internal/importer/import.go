@@ -1,6 +1,7 @@
 package importer
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -154,146 +155,196 @@ func Run(ctx context.Context, st *store.Store, t Table, o Options, commit bool) 
 		res.Mapping = o.Mapping
 	}
 	recs := records(t, res.Mapping, &res)
-	top, labels := 0, map[string]bool{}
-	highest := map[string]int{} // slot of each unit in the file
-	for _, r := range recs {
-		if r.onTable() {
-			continue
-		}
-		top = max(top, r.disc.Slot)
-		labels[r.label] = true
-		highest[r.key()] = max(highest[r.key()], r.disc.Slot)
-	}
 	types, err := st.Types()
 	if err != nil {
 		return res, err
 	}
-	def, ok := sheet.Find(types, o.DefaultType)
-	if !ok {
-		def = sheet.TypeForSlots(top)
-	}
-
 	err = st.InTx(ctx, commit, func(tx *store.Store) error {
 		table, err := tx.Table(ctx)
 		if err != nil {
 			return err
 		}
-		type target struct {
-			unit  store.Unit
-			discs map[int]store.Disc
-			seen  map[int]bool
-			at    int
-		}
-		targets := map[string]*target{}
+		in := &importing{tx: tx, o: o, res: &res, types: types, table: table, targets: map[string]*target{}}
+		in.survey(recs)
 		for _, r := range recs {
-			if r.onTable() {
-				i := slices.IndexFunc(table, func(l store.Loose) bool { l.Info = ""; return l.Disc == r.loose() && l.From == r.unit })
-				if i >= 0 {
-					table = slices.Delete(table, i, i+1) // a second copy is a disc of its own
-					res.Unchanged++
-					continue
-				}
-				if err := tx.AddLoose(ctx, r.loose(), r.unit); err != nil {
-					return fmt.Errorf("row %d: %w", r.line, err)
-				}
-				res.Added++
-				continue
-			}
-			key := r.key()
-			tg := targets[key]
-			if tg == nil {
-				units, err := tx.Units(ctx)
-				if err != nil {
-					return err
-				}
-				i := slices.IndexFunc(units, func(u store.Unit) bool {
-					if r.label != "" {
-						return u.Label == r.label
-					}
-					return r.unit != "" && strings.EqualFold(u.Name, r.unit)
-				})
-				tg = &target{seen: map[int]bool{}, discs: map[int]store.Disc{}, at: len(res.Units)}
-				if i >= 0 {
-					tg.unit = units[i]
-					old, err := tx.Discs(ctx, tg.unit.ID)
-					if err != nil {
-						return err
-					}
-					for _, d := range old {
-						tg.discs[d.Slot] = d
-					}
-				} else {
-					label := r.label
-					if label == "" {
-						if label, err = freeLabel(units, labels); err != nil {
-							return err
-						}
-					}
-					typ := def
-					if x, ok := sheet.FindName(types, r.typ); ok {
-						typ = x
-					}
-					if x, ok := sheet.Find(types, o.Types[label]); ok {
-						typ = x
-					}
-					name := r.unit
-					if n := strings.TrimSpace(o.Names[label]); n != "" {
-						name = n
-					}
-					if name == "" {
-						name = "Unit " + label
-					}
-					if typ.ID == sheet.CustomType { // as large as it has to be
-						typ.Capacity = min(max(typ.Capacity, highest[key]), 1000)
-					}
-					tg.unit, err = tx.SaveUnit(ctx, store.Unit{Label: label, Name: name, Type: typ.ID, Capacity: typ.Capacity})
-					if err != nil {
-						return err
-					}
-				}
-				u := tg.unit
-				res.Units = append(res.Units, UnitResult{Label: u.Label, Name: u.Name, Type: u.Type, New: i < 0, Capacity: u.Capacity})
-				targets[key] = tg
-			}
-			res.Units[tg.at].Rows++
-			d := r.disc
-			id := fmt.Sprintf("%s%02d", tg.unit.Label, d.Slot)
-			old, exists := tg.discs[d.Slot]
-			switch {
-			case tg.seen[d.Slot]:
-				res.Problems = append(res.Problems, fmt.Sprintf("Row %d: %s appears more than once, kept the first", r.line, id))
-				continue
-			case d.Slot < 1 || d.Slot > tg.unit.Capacity:
-				res.Problems = append(res.Problems, fmt.Sprintf("Row %d: %s does not fit, unit %s holds %d discs", r.line, id, tg.unit.Label, tg.unit.Capacity))
-				continue
-			}
-			tg.seen[d.Slot] = true
-			if exists {
-				d.Info = old.Info
-				d = keepUntold(d, old, res.Mapping)
-			}
-			switch {
-			case exists && old == d:
-				res.Unchanged++
-				continue
-			case exists && !o.Overwrite:
-				res.Conflicts++
-				continue
-			case exists:
-				res.Updated++
-			default:
-				res.Added++
-			}
-			if err := tx.PutDisc(ctx, tg.unit.ID, d); err != nil {
-				return fmt.Errorf("row %d: %w", r.line, err)
-			}
-			if old.Info != "" && (old.Title != d.Title || old.Artist != d.Artist) { // another disc now
-				if _, err := tx.LinkInfo(ctx, "", []store.DiscRef{{UnitID: tg.unit.ID, Slot: d.Slot, Title: d.Title}}); err != nil {
-					return err
-				}
+			if err := in.add(ctx, r); err != nil {
+				return err
 			}
 		}
 		return nil
 	})
 	return res, err
+}
+
+// importing is an import on its way.
+type importing struct {
+	tx      *store.Store
+	o       Options
+	res     *Result
+	types   []sheet.Type
+	def     sheet.Type         // for a unit that does not say what it is
+	labels  map[string]bool    // in the file
+	highest map[string]int     // slot of each unit in the file
+	table   []store.Loose      // discs on the table that no row was matched with yet
+	targets map[string]*target // by the key of a record
+}
+
+// target is a unit that discs are imported to.
+type target struct {
+	unit  store.Unit
+	discs map[int]store.Disc // that were there before
+	seen  map[int]bool       // slots the file has used
+	at    int                // in Result.Units
+}
+
+// survey looks at the whole file for what the new units need.
+func (in *importing) survey(recs []record) {
+	top := 0
+	in.labels, in.highest = map[string]bool{}, map[string]int{}
+	for _, r := range recs {
+		if r.onTable() {
+			continue
+		}
+		top = max(top, r.disc.Slot)
+		in.labels[r.label] = true
+		in.highest[r.key()] = max(in.highest[r.key()], r.disc.Slot)
+	}
+	def, ok := sheet.Find(in.types, in.o.DefaultType)
+	if !ok {
+		def = sheet.TypeForSlots(top)
+	}
+	in.def = def
+}
+
+func (in *importing) add(ctx context.Context, r record) error {
+	if r.onTable() {
+		return in.layOnTable(ctx, r)
+	}
+	tg, err := in.target(ctx, r)
+	if err != nil {
+		return err
+	}
+	in.res.Units[tg.at].Rows++
+	if !in.takeSlot(tg, r) {
+		return nil
+	}
+	return in.put(ctx, tg, r)
+}
+
+func (in *importing) layOnTable(ctx context.Context, r record) error {
+	i := slices.IndexFunc(in.table, func(l store.Loose) bool { l.Info = ""; return l.Disc == r.loose() && l.From == r.unit })
+	if i >= 0 {
+		in.table = slices.Delete(in.table, i, i+1) // a second copy is a disc of its own
+		in.res.Unchanged++
+		return nil
+	}
+	if err := in.tx.AddLoose(ctx, r.loose(), r.unit); err != nil {
+		return fmt.Errorf("row %d: %w", r.line, err)
+	}
+	in.res.Added++
+	return nil
+}
+
+// target finds the unit of r, or makes it.
+func (in *importing) target(ctx context.Context, r record) (*target, error) {
+	if tg := in.targets[r.key()]; tg != nil {
+		return tg, nil
+	}
+	units, err := in.tx.Units(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(units, func(u store.Unit) bool {
+		if r.label != "" {
+			return u.Label == r.label
+		}
+		return r.unit != "" && strings.EqualFold(u.Name, r.unit)
+	})
+	tg := &target{seen: map[int]bool{}, discs: map[int]store.Disc{}, at: len(in.res.Units)}
+	if i >= 0 {
+		tg.unit = units[i]
+		old, err := in.tx.Discs(ctx, tg.unit.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, d := range old {
+			tg.discs[d.Slot] = d
+		}
+	} else if tg.unit, err = in.newUnit(ctx, r, units); err != nil {
+		return nil, err
+	}
+	u := tg.unit
+	in.res.Units = append(in.res.Units, UnitResult{Label: u.Label, Name: u.Name, Type: u.Type, New: i < 0, Capacity: u.Capacity})
+	in.targets[r.key()] = tg
+	return tg, nil
+}
+
+// newUnit makes the unit of r: as the user chose, or else as the file says.
+func (in *importing) newUnit(ctx context.Context, r record, units []store.Unit) (store.Unit, error) {
+	label := r.label
+	if label == "" {
+		var err error
+		if label, err = freeLabel(units, in.labels); err != nil {
+			return store.Unit{}, err
+		}
+	}
+	typ := in.def
+	if x, ok := sheet.FindName(in.types, r.typ); ok {
+		typ = x
+	}
+	if x, ok := sheet.Find(in.types, in.o.Types[label]); ok {
+		typ = x
+	}
+	name := cmp.Or(strings.TrimSpace(in.o.Names[label]), r.unit, "Unit "+label)
+	if typ.ID == sheet.CustomType { // as large as it has to be
+		typ.Capacity = min(max(typ.Capacity, in.highest[r.key()]), 1000)
+	}
+	return in.tx.SaveUnit(ctx, store.Unit{Label: label, Name: name, Type: typ.ID, Capacity: typ.Capacity})
+}
+
+// takeSlot reports whether r can have its slot, and tells the user if not.
+func (in *importing) takeSlot(tg *target, r record) bool {
+	slot := r.disc.Slot
+	id := fmt.Sprintf("%s%02d", tg.unit.Label, slot)
+	switch {
+	case tg.seen[slot]:
+		in.res.Problems = append(in.res.Problems, fmt.Sprintf("Row %d: %s appears more than once, kept the first", r.line, id))
+		return false
+	case slot < 1 || slot > tg.unit.Capacity:
+		in.res.Problems = append(in.res.Problems, fmt.Sprintf("Row %d: %s does not fit, unit %s holds %d discs", r.line, id, tg.unit.Label, tg.unit.Capacity))
+		return false
+	}
+	tg.seen[slot] = true
+	return true
+}
+
+// put stores the disc of r, unless the same or another one is to stay.
+func (in *importing) put(ctx context.Context, tg *target, r record) error {
+	d := r.disc
+	old, exists := tg.discs[d.Slot]
+	if exists {
+		d.Info = old.Info
+		d = keepUntold(d, old, in.res.Mapping)
+	}
+	switch {
+	case exists && old == d:
+		in.res.Unchanged++
+		return nil
+	case exists && !in.o.Overwrite:
+		in.res.Conflicts++
+		return nil
+	case exists:
+		in.res.Updated++
+	default:
+		in.res.Added++
+	}
+	if err := in.tx.PutDisc(ctx, tg.unit.ID, d); err != nil {
+		return fmt.Errorf("row %d: %w", r.line, err)
+	}
+	if old.Info == "" || (old.Title == d.Title && old.Artist == d.Artist) {
+		return nil
+	}
+	// It is another disc now.
+	_, err := in.tx.LinkInfo(ctx, "", []store.DiscRef{{UnitID: tg.unit.ID, Slot: d.Slot, Title: d.Title}})
+	return err
 }

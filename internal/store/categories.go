@@ -122,28 +122,8 @@ func (s *Store) SaveCategory(ctx context.Context, id int64, name string, sameAs 
 		if err != nil {
 			return err
 		}
-		var old, target *Category
-		for i, c := range all {
-			switch {
-			case c.ID == id:
-				old = &all[i]
-			case strings.EqualFold(c.Name, name):
-				return invalid("there is already a category called %s", c.Name)
-			}
-			if c.ID == sameAs {
-				target = &all[i]
-			}
-			if sameAs != 0 && id != 0 && c.SameAs == id {
-				return invalid("%s uses the sub-categories of this category, so it needs its own list", c.Name)
-			}
-		}
-		if sameAs != 0 {
-			switch {
-			case target == nil || sameAs == id:
-				return invalid("choose another category to share sub-categories with")
-			case target.SameAs != 0:
-				return invalid("%s itself uses the list of another category. Choose that one instead", target.Name)
-			}
+		if err := mayBe(all, id, name, sameAs); err != nil {
+			return err
 		}
 		if id == 0 {
 			res, err := s.q.ExecContext(ctx, `INSERT INTO categories (name, same_as) VALUES (?,?)`, name, link(sameAs))
@@ -153,31 +133,60 @@ func (s *Store) SaveCategory(ctx context.Context, id int64, name string, sameAs 
 			id, err = res.LastInsertId()
 			return err
 		}
-		if old == nil {
+		i := slices.IndexFunc(all, func(c Category) bool { return c.ID == id })
+		if i < 0 {
 			return ErrNotFound
 		}
-		if old.SameAs != 0 && sameAs == 0 { // start its own list from the shared one
-			if _, err := s.q.ExecContext(ctx, `INSERT OR IGNORE INTO subcategories (category_id, name) SELECT ?, name FROM subcategories WHERE category_id = ?`, id, old.SameAs); err != nil {
-				return err
-			}
-		}
-		if sameAs != 0 {
-			if _, err := s.q.ExecContext(ctx, `DELETE FROM subcategories WHERE category_id = ?`, id); err != nil {
-				return err
-			}
-		}
-		for _, table := range []string{"discs", "loose"} {
-			if old.Name == name {
-				break
-			}
-			if _, err := s.q.ExecContext(ctx, `UPDATE `+table+` SET category = ? WHERE category = ? COLLATE NOCASE`, name, old.Name); err != nil {
-				return err
-			}
-		}
-		_, err = s.q.ExecContext(ctx, `UPDATE categories SET name = ?, same_as = ? WHERE id = ?`, name, link(sameAs), id)
-		return err
+		return s.changeCategory(ctx, all[i], name, sameAs)
 	})
 	return id, err
+}
+
+// mayBe tells why category id cannot have this name, or share the list of sameAs.
+func mayBe(all []Category, id int64, name string, sameAs int64) error {
+	for _, c := range all {
+		if c.ID != id && strings.EqualFold(c.Name, name) {
+			return invalid("there is already a category called %s", c.Name)
+		}
+		if sameAs != 0 && id != 0 && c.SameAs == id {
+			return invalid("%s uses the sub-categories of this category, so it needs its own list", c.Name)
+		}
+	}
+	if sameAs == 0 {
+		return nil
+	}
+	i := slices.IndexFunc(all, func(c Category) bool { return c.ID == sameAs })
+	if i < 0 || sameAs == id {
+		return invalid("choose another category to share sub-categories with")
+	}
+	if all[i].SameAs != 0 {
+		return invalid("%s itself uses the list of another category. Choose that one instead", all[i].Name)
+	}
+	return nil
+}
+
+// changeCategory gives old another name or list, and its discs the name.
+func (s *Store) changeCategory(ctx context.Context, old Category, name string, sameAs int64) error {
+	if old.SameAs != 0 && sameAs == 0 { // start its own list from the shared one
+		if _, err := s.q.ExecContext(ctx, `INSERT OR IGNORE INTO subcategories (category_id, name) SELECT ?, name FROM subcategories WHERE category_id = ?`, old.ID, old.SameAs); err != nil {
+			return err
+		}
+	}
+	if sameAs != 0 {
+		if _, err := s.q.ExecContext(ctx, `DELETE FROM subcategories WHERE category_id = ?`, old.ID); err != nil {
+			return err
+		}
+	}
+	for _, table := range []string{"discs", "loose"} {
+		if old.Name == name {
+			break
+		}
+		if _, err := s.q.ExecContext(ctx, `UPDATE `+table+` SET category = ? WHERE category = ? COLLATE NOCASE`, name, old.Name); err != nil {
+			return err
+		}
+	}
+	_, err := s.q.ExecContext(ctx, `UPDATE categories SET name = ?, same_as = ? WHERE id = ?`, name, link(sameAs), old.ID)
+	return err
 }
 
 // DeleteCategory takes a category off the list. Discs keep the name.

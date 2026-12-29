@@ -297,7 +297,7 @@ func drawSheet(s Sheet, d Design, o Options, rows map[int]row) (string, signed) 
 	if d.ID != TextOnly {
 		drawFrame(&b, s, d, fill)
 	}
-	drawTitles(&b, s, d, o, rows, heading, fill)
+	titles{&b, s, d, o, rows, heading, fill, d.ID != TextOnly}.draw()
 	var on signed
 	if d.ID != TextOnly {
 		on = sign(&b, s, d, heading)
@@ -342,109 +342,150 @@ func drawFrame(b *strings.Builder, s Sheet, d Design, fill string) {
 	}
 }
 
-func drawTitles(b *strings.Builder, s Sheet, d Design, o Options, rows map[int]row, heading, fill string) {
-	frame := d.ID != TextOnly
-	for pi, p := range s.Panels {
-		if s.Style == "panel" && frame {
-			r := s.Radius
-			if len(s.Notches) == 0 && !s.Gutter { // the notched classic models have square panels
-				r = 4
-			}
-			fmt.Fprintf(b, `<path d="M%.2f %.2fH%.2fa%.1f %.1f 0 0 1 %.1f %.1fV%.2fa%.1f %.1f 0 0 1 %.1f %.1fH%.2fZ" fill="%s"%s/>`,
-				p.L, p.T, p.R-r, r, r, r, r, p.B-r, r, r, -r, r, p.L, d.panel, outlineIf(d.ID == "ink"))
-		}
-		if s.Style == "label" && frame {
-			fmt.Fprintf(b, `<rect x="4.6" y="%.2f" width="6" height="8" rx=".5" fill="%s" stroke="#555" stroke-width=".2"/>`, p.T+7, fill)
-			label(b, 7.6, p.T+12.8, 5, 6, d.ink, ` text-anchor="middle"`, string(rune('A'+pi)))
-			label(b, p.L, p.B+3.2, 2.6, p.R-p.L, "#333", "", heading)
-		}
-		pitch := s.RowH
-		if n := len(p.Base) - 1; n > 0 {
-			pitch = (p.Base[n] - p.Base[0]) / float64(n)
-		}
-		lineH := pitch
-		if s.TwoLine {
-			lineH = pitch / 2
-		}
-		size := min(3.1, lineH*.66)
-		// The official baselines hug the rule below. Centre the capitals instead.
-		lift := max(0, (lineH-size*.716)/2-s.Gap)
-		for i, y := range p.Base {
-			slot := p.First + i
-			r := rows[slot]
-			if frame && (i < len(p.Base)-1 || s.Style != "panel") {
-				ly := y + s.Gap
-				if s.TwoLine {
-					ly += lineH
-				}
-				fmt.Fprintf(b, `<path d="M%.2f %.2fH%.2f" stroke="#777" stroke-width=".15"/>`, p.L, ly, p.R)
-			}
-			if r.num == "" || slot > o.Capacity {
-				continue
-			}
-			y -= lift
-			nw := 0.0
-			if s.Gutter {
-				if frame { // a preprinted sheet has the numbers already
-					room := p.L - 1.2
-					if pi > 0 {
-						room -= s.Panels[pi-1].R
-					}
-					label(b, p.L-.7, y, size*.85, room, d.ink, ` text-anchor="end"`, r.num)
-				}
-			} else {
-				label(b, p.TextX, y, size, 12, text, ` font-weight="bold"`, r.num)
-				nw = textWidth("00 ", size) * 1.08
-				if o.Capacity >= 100 {
-					nw = textWidth("100 ", size) * 1.08
-				}
-				if o.FullID {
-					nw += textWidth(o.UnitLabel, size) * 1.08
-				}
-			}
-			x, width := p.TextX+nw, p.R-p.TextX-nw-1
-			if !s.TwoLine {
-				t := r.first
-				if t != "" && r.second != "" {
-					t += " - "
-				}
-				label(b, x, y, size, width, text, "", t+r.second)
-				continue
-			}
-			l1, l2 := r.first, r.second
-			if l1 == "" || l2 == "" {
-				l1, l2 = wrap(l1+l2, size, width)
-			}
-			label(b, x, y, size, width, text, "", l1)
-			label(b, x, y+lineH, size, width, text, "", l2)
-		}
-	}
+// titles draws what is written on one sheet, and what the columns need for it.
+type titles struct {
+	b             *strings.Builder
+	s             Sheet
+	d             Design
+	o             Options
+	rows          map[int]row
+	heading, fill string
+	frame         bool // false on a preprinted sheet, which has all but the titles
+}
 
-	// The unit name goes where the original sheets carried branding.
+func (t titles) draw() {
+	for pi, p := range t.s.Panels {
+		if t.frame {
+			t.column(p, string(rune('A'+pi)))
+		}
+		t.lines(pi)
+	}
+	t.name()
+	if t.frame {
+		t.scale()
+	}
+}
+
+// column draws the background of a column. Those of a label have a letter.
+func (t titles) column(p Panel, letter string) {
+	b, s, d := t.b, t.s, t.d
+	switch s.Style {
+	case "panel":
+		r := s.Radius
+		if len(s.Notches) == 0 && !s.Gutter { // the notched classic models have square panels
+			r = 4
+		}
+		fmt.Fprintf(b, `<path d="M%.2f %.2fH%.2fa%.1f %.1f 0 0 1 %.1f %.1fV%.2fa%.1f %.1f 0 0 1 %.1f %.1fH%.2fZ" fill="%s"%s/>`,
+			p.L, p.T, p.R-r, r, r, r, r, p.B-r, r, r, -r, r, p.L, d.panel, outlineIf(d.ID == "ink"))
+	case "label":
+		fmt.Fprintf(b, `<rect x="4.6" y="%.2f" width="6" height="8" rx=".5" fill="%s" stroke="#555" stroke-width=".2"/>`, p.T+7, t.fill)
+		label(b, 7.6, p.T+12.8, 5, 6, d.ink, ` text-anchor="middle"`, letter)
+		label(b, p.L, p.B+3.2, 2.6, p.R-p.L, "#333", "", t.heading)
+	}
+}
+
+// lines draws the rules, numbers and titles of a column.
+func (t titles) lines(pi int) {
+	s, p := t.s, t.s.Panels[pi]
+	pitch := s.RowH
+	if n := len(p.Base) - 1; n > 0 {
+		pitch = (p.Base[n] - p.Base[0]) / float64(n)
+	}
+	lineH := pitch
+	if s.TwoLine {
+		lineH = pitch / 2
+	}
+	size := min(3.1, lineH*.66)
+	// The official baselines hug the rule below. Centre the capitals instead.
+	lift := max(0, (lineH-size*.716)/2-s.Gap)
+	for i, y := range p.Base {
+		if t.frame && (i < len(p.Base)-1 || s.Style != "panel") {
+			ly := y + s.Gap
+			if s.TwoLine {
+				ly += lineH
+			}
+			fmt.Fprintf(t.b, `<path d="M%.2f %.2fH%.2f" stroke="#777" stroke-width=".15"/>`, p.L, ly, p.R)
+		}
+		slot := p.First + i
+		r := t.rows[slot]
+		if r.num == "" || slot > t.o.Capacity {
+			continue
+		}
+		y -= lift
+		nw := t.number(pi, y, size, r.num)
+		t.title(r, p.TextX+nw, y, size, p.R-p.TextX-nw-1, lineH)
+	}
+}
+
+// number draws the number of a slot. It returns the width that takes from the title.
+func (t titles) number(pi int, y, size float64, num string) float64 {
+	s, p := t.s, t.s.Panels[pi]
+	if s.Gutter {
+		if t.frame { // a preprinted sheet has the numbers already
+			room := p.L - 1.2
+			if pi > 0 {
+				room -= s.Panels[pi-1].R
+			}
+			label(t.b, p.L-.7, y, size*.85, room, t.d.ink, ` text-anchor="end"`, num)
+		}
+		return 0
+	}
+	label(t.b, p.TextX, y, size, 12, text, ` font-weight="bold"`, num)
+	nw := textWidth("00 ", size) * 1.08
+	if t.o.Capacity >= 100 {
+		nw = textWidth("100 ", size) * 1.08
+	}
+	if t.o.FullID {
+		nw += textWidth(t.o.UnitLabel, size) * 1.08
+	}
+	return nw
+}
+
+// title draws the two parts of a title, on one line or on two.
+func (t titles) title(r row, x, y, size, width, lineH float64) {
+	l1, l2 := r.first, r.second
+	if !t.s.TwoLine {
+		if l1 != "" && l2 != "" {
+			l1 += " - "
+		}
+		label(t.b, x, y, size, width, text, "", l1+l2)
+		return
+	}
+	if l1 == "" || l2 == "" {
+		l1, l2 = wrap(l1+l2, size, width)
+	}
+	label(t.b, x, y, size, width, text, "", l1)
+	label(t.b, x, y+lineH, size, width, text, "", l2)
+}
+
+// name puts the name of the unit where the original sheets carried branding.
+func (t titles) name() {
+	b, s, d := t.b, t.s, t.d
 	first, last := s.Panels[0], s.Panels[len(s.Panels)-1]
 	switch bar := s.TitleBar; {
-	case !frame && bar == nil: // the heading would land on preprinted branding
+	case !t.frame && bar == nil: // the heading would land on preprinted branding
 	case bar != nil:
-		if frame {
+		if t.frame {
 			fmt.Fprintf(b, `<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" rx="2" fill="%s"%s/>`, bar[0], bar[1], bar[2], bar[3], d.panel, outlineIf(d.ID == "ink"))
 		}
-		label(b, bar[0]+3, bar[1]+bar[3]*.72, bar[3]*.68, bar[2]-6, text, ` font-weight="bold"`, heading)
+		label(b, bar[0]+3, bar[1]+bar[3]*.72, bar[3]*.68, bar[2]-6, text, ` font-weight="bold"`, t.heading)
 	case s.Style == "album":
 		for _, poly := range s.Outline {
 			x0, y0, _, _ := bounds(poly)
-			label(b, x0+first.L, y0+first.T-.6, 3.2, last.R-first.L, text, ` font-weight="bold"`, heading)
+			label(b, x0+first.L, y0+first.T-.6, 3.2, last.R-first.L, text, ` font-weight="bold"`, t.heading)
 		}
 	case s.Style == "panel":
 		x, end, size := s.headingAt()
-		label(b, x, first.T-(first.T-size*.72)/2, size, end-x, d.ink, ` font-weight="bold"`, heading)
+		label(b, x, first.T-(first.T-size*.72)/2, size, end-x, d.ink, ` font-weight="bold"`, t.heading)
 	}
+}
 
-	if frame {
-		for i, t := range s.Ticks {
-			fmt.Fprintf(b, `<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" fill="#fff"%s/>`, t[0], t[1], t[2], t[3], outlineIf(d.ID == "ink"))
-			if i > 0 {
-				label(b, t[0]+t[2]/2, t[1]-.8, 2.6, 8, d.ink, ` text-anchor="middle" font-weight="bold"`, fmt.Sprint(i*2))
-			}
+// scale draws the windows of the numbered selector scale.
+func (t titles) scale() {
+	for i, w := range t.s.Ticks {
+		fmt.Fprintf(t.b, `<rect x="%.2f" y="%.2f" width="%.2f" height="%.2f" fill="#fff"%s/>`, w[0], w[1], w[2], w[3], outlineIf(t.d.ID == "ink"))
+		if i > 0 {
+			label(t.b, w[0]+w[2]/2, w[1]-.8, 2.6, 8, t.d.ink, ` text-anchor="middle" font-weight="bold"`, fmt.Sprint(i*2))
 		}
 	}
 }
