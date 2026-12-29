@@ -185,7 +185,7 @@ def tidy(svg):  # 12.500 is 12.5
 
 def main():
     with open(FILE) as f:
-        lines = [l for l in f.read().split("\n") if 'id="shape-' not in l]
+        lines = [line for line in f.read().split("\n") if 'id="shape-' not in line]
     end = lines.index("</svg>")
     lines[end:end] = [f'  <symbol id="shape-{k}" viewBox="0 0 64 40">{tidy(v if isinstance(v, str) else v.svg())}</symbol>' for k, v in BOXES.items()]
     with open(FILE, "w") as f:

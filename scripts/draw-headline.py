@@ -64,18 +64,22 @@ class Font:
         p += 2 + self.u16(p)
         flags = []
         while len(flags) <= ends[-1]:
-            f = self.b[p]; p += 1
+            f = self.b[p]
+            p += 1
             flags.append(f)
             if f & 8:
-                flags += [f] * self.b[p]; p += 1
+                flags += [f] * self.b[p]
+                p += 1
         axes = []
         for short, same in ((2, 16), (4, 32)):
             v, out = 0, []
             for f in flags:
                 if f & short:
-                    v += self.b[p] if f & same else -self.b[p]; p += 1
+                    v += self.b[p] if f & same else -self.b[p]
+                    p += 1
                 elif not f & same:
-                    v += self.i16(p); p += 2
+                    v += self.i16(p)
+                    p += 2
                 out.append(v)
             axes.append(out)
         pts = list(zip(axes[0], axes[1], [f & 1 for f in flags]))
@@ -98,8 +102,12 @@ def outline(points, put):
     full = full[first:] + full[:first + 1]
     d, i = "M" + put(full[0]), 1
     while i < len(full):
-        if full[i][2]: d += "L" + put(full[i]); i += 1
-        else: d += "Q" + put(full[i]) + " " + put(full[i + 1]); i += 2
+        if full[i][2]:
+            d += "L" + put(full[i])
+            i += 1
+        else:
+            d += "Q" + put(full[i]) + " " + put(full[i + 1])
+            i += 2
     return d + "Z"
 
 
