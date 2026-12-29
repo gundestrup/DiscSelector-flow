@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-29
+
+The program works as before. This version tidies the code behind it.
+
+### Changed
+
+- The longest functions, for titlesheets, imports, categories and looking up
+  titles, are split into smaller steps with the same results.
+- DeepSource is set up in its dashboard, so its configuration file is gone.
+
+### Fixed
+
+- The click tests wait for the page to be redrawn and for a slow save to
+  finish, so a busy computer is less likely to make them fail.
+
 ## [0.1.1] - 2026-12-29
 
 ### Added
@@ -71,6 +86,7 @@ The first version.
 - The sheet sizes of Selector 100HD, DiscSelect 80, 100 Auto, Selector 100e and
   100e HD, Disc Zen, Eurotops MM331B and Discus 22 are estimated.
 
-[Unreleased]: https://github.com/gundestrup/DiscSelector-flow/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/gundestrup/DiscSelector-flow/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/gundestrup/DiscSelector-flow/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/gundestrup/DiscSelector-flow/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/gundestrup/DiscSelector-flow/releases/tag/v0.1.0

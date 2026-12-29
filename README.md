@@ -8,7 +8,7 @@
 [![CodeFactor](https://www.codefactor.io/repository/github/gundestrup/discselector-flow/badge)](https://www.codefactor.io/repository/github/gundestrup/discselector-flow)
 [![Release](https://img.shields.io/github/v/release/gundestrup/DiscSelector-flow)](https://github.com/gundestrup/DiscSelector-flow/releases/latest)
 [![Go 1.27+](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
-[![Version 0.1.1](https://img.shields.io/badge/version-0.1.1-blue.svg)](CHANGELOG.md)
+[![Version 0.1.2](https://img.shields.io/badge/version-0.1.2-blue.svg)](CHANGELOG.md)
 [![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-blue.svg)](LICENSE)
 
 A standalone catalog and titlesheet printer for Discgear storage units, made to replace the closed
