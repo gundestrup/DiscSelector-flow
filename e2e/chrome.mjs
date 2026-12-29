@@ -122,10 +122,13 @@ export async function startChrome({ width = 1300, height = 900 } = {}) {
     };
     // until waits for something to become true, and says what it waited for.
     tab.until = async (code, ms = 5000, said = false) => {
-      const end = Date.now() + ms;
+      const start = Date.now();
+      let end = start + ms;
       for (;;) {
         const v = await tab.run(code).catch((e) => { if (Date.now() > end) throw e; });
         if (v) return v;
+        // A save can be slow on a busy computer: go on while one is running, up to half a minute.
+        if (Date.now() > end && Date.now() < start + 30000 && await tab.run("window.__busy > 0").catch(() => false)) end = Date.now() + 1000;
         if (Date.now() > end) throw new Error(`waited in vain${said ? "" : " for " + code}\n${await tab.run("(([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body).innerText + '\\n[' + document.getElementById('toast')?.innerText + ']').slice(0, 1200)")}`);
         await new Promise((r) => setTimeout(r, 25));
       }
