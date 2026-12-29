@@ -96,7 +96,6 @@ const shows = async (css, want) => { // waits a while for exactly these
   assert.deepEqual(await text(css), want);
 };
 const get = async (path) => (await fetch(url + path)).json();
-const titleAt = (slot) => app.run(`document.querySelector("#slot-${slot} .c-title").innerText.trim()`);
 const closed = () => app.until(`!document.querySelector("dialog[open]")`);
 const go = async (hash, title) => { await app.run(`location.hash = ${lit(hash)}`); await page(title); };
 
@@ -262,7 +261,7 @@ test("adding and changing discs", async () => {
   await has("dialog h2", "Add disc A11");
   await app.click("Close", { inside: "dialog" });
   await closed();
-  assert.equal(await titleAt(7), "Seventh");
+  await app.until(`document.querySelector("#slot-7 .c-title").innerText.trim() === "Seventh"`);
   await app.click("css:#slot-7 .c-artist button");
   await app.click("Cancel", { inside: "dialog" });
   await app.click("css:#slot-7 .c-title button");
@@ -281,7 +280,7 @@ test("adding and changing discs", async () => {
 
 test("sorting, selecting and moving", async () => {
   await app.click("Title", { inside: "thead" });
-  assert.equal(await app.run(`document.querySelector("tbody .c-title").innerText.trim()`), "<b>Bold</b> & co");
+  await app.until(`document.querySelector("tbody .c-title").innerText.trim() === "<b>Bold</b> & co"`);
   await app.click("ID", { inside: "thead" });
   await app.click("css:#slot-1 input");
   await app.click("css:#slot-3 input", { shift: true });
@@ -308,7 +307,7 @@ test("sorting, selecting and moving", async () => {
   await has("dialog .plan", "Goes into A07");
   await app.click("Move", { inside: "dialog" });
   await toast("Moved 1 disc to A07");
-  assert.equal(await titleAt(7), "The Matrix");
+  await app.until(`document.querySelector("#slot-7 .c-title").innerText.trim() === "The Matrix"`);
 });
 
 test("dragging, and the table", async () => {
@@ -334,7 +333,7 @@ test("dragging, and the table", async () => {
   await app.click("Add a disc in A10");
   await app.click("Cancel", { inside: "dialog" });
   // the two came back in the other order
-  assert.deepEqual([await titleAt(1), await titleAt(2)], ["Blade Runner (1982)", "The Matrix"]);
+  await app.until(`document.querySelector("#slot-1 .c-title").innerText.trim() === "Blade Runner (1982)" && document.querySelector("#slot-2 .c-title").innerText.trim() === "The Matrix"`);
 });
 
 test("making room", async () => {
@@ -353,7 +352,7 @@ test("making room", async () => {
   await app.click("Add space", { inside: "dialog" });
   await toast("A02, A03 are empty now");
   await app.until(`!document.getElementById("toast").matches(":popover-open")`); // it goes away by itself
-  assert.equal(await titleAt(4), "The Matrix");
+  await app.until(`document.querySelector("#slot-4 .c-title").innerText.trim() === "The Matrix"`);
 });
 
 test("printing", async () => {
