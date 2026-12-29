@@ -142,6 +142,8 @@ export async function startChrome({ width = 1300, height = 900 } = {}) {
         const e = ${find};
         if (!e || window.__busy || window.Alpine?.$data(document.body).reading) return null;
         e.scrollIntoView({ block: "center", inline: "center" });
+        // Alpine shows and hides at the next redraw, which can be late on a busy computer.
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
         const place = () => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height].join(); };
         const was = place();
         await new Promise((r) => setTimeout(r, 40));
