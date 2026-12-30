@@ -92,8 +92,8 @@ func wanter(t *testing.T, app http.Handler) func(method, url, body string, code 
 	}
 }
 
-// todoItem is one title that is still to be looked up.
-type todoItem struct {
+// waitingItem is one title that waits to be looked up.
+type waitingItem struct {
 	Key, Name string
 	Query     lookup.Query
 	Discs     []store.DiscRef
@@ -120,21 +120,21 @@ func enterKeys(t *testing.T, app http.Handler, folder string) {
 	}
 }
 
-func listToLookUp(t *testing.T, app http.Handler) []todoItem {
+func listToLookUp(t *testing.T, app http.Handler) []waitingItem {
 	t.Helper()
 	wants := wanter(t, app)
-	todo := get[[]todoItem](t, app, "GET", "/api/lookup/todo", "")
+	todo := get[[]waitingItem](t, app, "GET", "/api/lookup/todo", "")
 	if len(todo) != 3 || todo[0].Query.Title != "The Matrix" || len(todo[1].Discs) != 2 {
 		t.Fatalf("to do without Discogs: %+v", todo)
 	}
 	wants("PUT", "/api/sources/discogs", `{"discogsToken":"t"}`, 200, `"discogs":true`)
-	if todo = get[[]todoItem](t, app, "GET", "/api/lookup/todo", ""); len(todo) != 4 || todo[2].Name != "Nirvana - Nevermind" {
+	if todo = get[[]waitingItem](t, app, "GET", "/api/lookup/todo", ""); len(todo) != 4 || todo[2].Name != "Nirvana - Nevermind" {
 		t.Fatalf("to do: %+v", todo)
 	}
 	return todo
 }
 
-func takeWhatIsFound(t *testing.T, app http.Handler, todo []todoItem) {
+func takeWhatIsFound(t *testing.T, app http.Handler, todo []waitingItem) {
 	t.Helper()
 	wants := wanter(t, app)
 	wants("POST", "/api/lookup/guess", `{"title":"Some Show s02","category":"DVD"}`, 200, `"title":"Some Show"`)
@@ -162,7 +162,7 @@ func takeWhatIsFound(t *testing.T, app http.Handler, todo []todoItem) {
 	if infos := get[map[string]store.Info](t, app, "GET", "/api/infos", ""); len(infos) != 3 {
 		t.Errorf("known: %+v", infos)
 	}
-	if todo = get[[]todoItem](t, app, "GET", "/api/lookup/todo", ""); len(todo) != 1 {
+	if todo = get[[]waitingItem](t, app, "GET", "/api/lookup/todo", ""); len(todo) != 1 {
 		t.Errorf("left to do: %+v", todo)
 	}
 }
