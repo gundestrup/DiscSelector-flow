@@ -8,11 +8,18 @@ import (
 )
 
 func TestInfo(t *testing.T) {
-	ctx := t.Context()
 	s := open(t)
 	a, b := unit(t, s, "A", 5), unit(t, s, "B", 5)
 	fill(t, s, a, 1, 2)
 	matrix := Info{Key: "movie-603", Title: "The Matrix", Year: 1999, Genres: []string{"Action"}, Cast: []Person{{Name: "Keanu Reeves", Role: "Neo"}}}
+	linkOneDisc(t, s, a, matrix)
+	linkFollowsTheDisc(t, s, a, b, matrix)
+	coversAndForgetting(t, s, matrix)
+}
+
+func linkOneDisc(t *testing.T, s *Store, a Unit, matrix Info) {
+	t.Helper()
+	ctx := t.Context()
 	first := []DiscRef{{UnitID: a.ID, Slot: 1, Title: "A01"}}
 
 	if _, err := s.LinkInfo(ctx, matrix.Key, first); err != ErrNotFound {
@@ -29,17 +36,27 @@ func TestInfo(t *testing.T) {
 	if i := infos[matrix.Key]; i.Title != "The Matrix" || i.Cast[0].Role != "Neo" || !i.Cover || time.Since(time.Unix(i.Fetched, 0)) > time.Minute {
 		t.Errorf("stored: %+v", i)
 	}
+}
 
-	// It stays with the disc wherever that goes.
+// linkedTo checks that only the first disc is linked, wherever it is.
+func linkedTo(t *testing.T, s *Store, key, where string) {
+	t.Helper()
+	all, err := s.All(t.Context())
+	must(t, err)
+	for _, d := range all {
+		if want := map[bool]string{true: key}[d.Title == "A01"]; d.Info != want {
+			t.Errorf("%s: %s is linked to %q", where, d.Title, d.Info)
+		}
+	}
+}
+
+// It stays with the disc wherever that goes.
+func linkFollowsTheDisc(t *testing.T, s *Store, a, b Unit, matrix Info) {
+	t.Helper()
+	ctx := t.Context()
 	link := func(where string) {
 		t.Helper()
-		all, err := s.All(ctx)
-		must(t, err)
-		for _, d := range all {
-			if want := map[bool]string{true: matrix.Key}[d.Title == "A01"]; d.Info != want {
-				t.Errorf("%s: %s is linked to %q", where, d.Title, d.Info)
-			}
-		}
+		linkedTo(t, s, matrix.Key, where)
 	}
 	link("at first")
 	must(t, s.PutDisc(ctx, a.ID, Disc{Slot: 1, Title: "A01", Notes: "changed"}))
@@ -62,7 +79,11 @@ func TestInfo(t *testing.T) {
 	must(t, second(s.LinkInfo(ctx, matrix.Key, []DiscRef{{Loose: loose[0].ID, Title: "A01"}})))
 	must(t, s.PutIn(ctx, loose[0].ID, a.ID, 5))
 	link("back in a unit")
+}
 
+func coversAndForgetting(t *testing.T, s *Store, matrix Info) {
+	t.Helper()
+	ctx := t.Context()
 	if c, err := s.Cover(matrix.Key); err != nil || string(c) != "jpg" {
 		t.Errorf("cover: %q %v", c, err)
 	}
@@ -74,7 +95,7 @@ func TestInfo(t *testing.T) {
 		t.Errorf("the old cover is still there: %v", err)
 	}
 	must(t, s.ForgetInfo(ctx, "master", "release"))
-	link("after forgetting another source")
+	linkedTo(t, s, matrix.Key, "after forgetting another source")
 	must(t, s.ForgetInfo(ctx, "movie", "tv"))
 	if infos, err := s.Infos(ctx); err != nil || len(infos) != 0 {
 		t.Errorf("left after forgetting: %v %v", infos, err)

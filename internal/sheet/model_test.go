@@ -6,7 +6,6 @@ import (
 )
 
 func TestModelSheets(t *testing.T) {
-	a3, _ := PaperByID("a3")
 	for _, tc := range []struct {
 		m      Model
 		sheets int // of the first layout
@@ -18,51 +17,81 @@ func TestModelSheets(t *testing.T) {
 		{Model{Capacity: 1, W: 40, H: 40, Cols: 1, Pages: 1}, 1},
 		{Model{Capacity: 1000, W: 400, H: 280, Cols: 6, Pages: 4}, 4},
 	} {
-		tc.m.Name, tc.m.Color = "Mine", "#ffffff"
-		typ, err := tc.m.Type()
-		if err != nil {
-			t.Errorf("%+v: %v", tc.m, err)
-			continue
+		checkModel(t, tc.m, tc.sheets)
+	}
+}
+
+func checkModel(t *testing.T, m Model, sheets int) {
+	t.Helper()
+	m.Name, m.Color = "Mine", "#ffffff"
+	typ, err := m.Type()
+	if err != nil {
+		t.Errorf("%+v: %v", m, err)
+		return
+	}
+	if n := len(typ.Layouts[0].Sheets); n != sheets {
+		t.Errorf("%+v: %d sheets, want %d", m, n, sheets)
+	}
+	a3, _ := PaperByID("a3")
+	for _, l := range typ.Layouts {
+		checkPrinted(t, m, l.ID, placed(t, m, l.ID, l.Sheets))
+		checkDrawing(t, m, l.ID, render(t, typ, Options{Layout: l.ID, Design: Original, Paper: a3})[0].SVG)
+	}
+}
+
+// placed checks that every column fits, and counts how often a slot is printed.
+func placed(t *testing.T, m Model, id string, sheets []Sheet) map[int]int {
+	t.Helper()
+	seen := map[int]int{}
+	for _, s := range sheets {
+		if s.W != m.W || s.H != m.H {
+			t.Errorf("%s: %g × %g", id, s.W, s.H)
 		}
-		if n := len(typ.Layouts[0].Sheets); n != tc.sheets {
-			t.Errorf("%+v: %d sheets, want %d", tc.m, n, tc.sheets)
-		}
-		for _, l := range typ.Layouts {
-			seen := map[int]int{}
-			for _, s := range l.Sheets {
-				if s.W != tc.m.W || s.H != tc.m.H {
-					t.Errorf("%s: %g × %g", l.ID, s.W, s.H)
-				}
-				for i, p := range s.Panels {
-					if p.L < 0 || p.R > s.W || p.B > s.H || i > 0 && p.L < s.Panels[i-1].R {
-						t.Errorf("%s: panel %+v does not fit", l.ID, p)
-					}
-					for r, y := range p.Base {
-						seen[p.First+r]++
-						if y < p.T || y > p.B {
-							t.Errorf("%s: slot %d outside its column", l.ID, p.First+r)
-						}
-					}
-				}
+		for i, p := range s.Panels {
+			if p.L < 0 || p.R > s.W || p.B > s.H || i > 0 && p.L < s.Panels[i-1].R {
+				t.Errorf("%s: panel %+v does not fit", id, p)
 			}
-			want := 1
-			if l.ID == "all" {
-				want = 2
-			}
-			for n := 1; n <= tc.m.Capacity; n++ {
-				if seen[n] != want {
-					t.Errorf("%+v %s: slot %d printed %d times", tc.m, l.ID, n, seen[n])
-				}
-			}
-			svg := render(t, typ, Options{Layout: l.ID, Design: Original, Paper: a3})[0].SVG
-			if strings.Contains(svg, `fill="#fff" font-weight="bold"`) {
-				t.Error("white text on a white frame")
-			}
-			if strings.Contains(svg, "NaN") || strings.Contains(svg, "Inf") {
-				t.Errorf("%+v %s: a size is not a number", tc.m, l.ID)
-			}
+			countRows(t, id, p, seen)
 		}
 	}
+	return seen
+}
+
+// countRows adds the slots of a column, each of which must be inside it.
+func countRows(t *testing.T, id string, p Panel, seen map[int]int) {
+	t.Helper()
+	for r, y := range p.Base {
+		seen[p.First+r]++
+		if y < p.T || y > p.B {
+			t.Errorf("%s: slot %d outside its column", id, p.First+r)
+		}
+	}
+}
+
+func checkPrinted(t *testing.T, m Model, id string, seen map[int]int) {
+	t.Helper()
+	want := 1
+	if id == "all" {
+		want = 2
+	}
+	for n := 1; n <= m.Capacity; n++ {
+		if seen[n] != want {
+			t.Errorf("%+v %s: slot %d printed %d times", m, id, n, seen[n])
+		}
+	}
+}
+
+func checkDrawing(t *testing.T, m Model, id, svg string) {
+	t.Helper()
+	if strings.Contains(svg, `fill="#fff" font-weight="bold"`) {
+		t.Error("white text on a white frame")
+	}
+	if strings.Contains(svg, "NaN") || strings.Contains(svg, "Inf") {
+		t.Errorf("%+v %s: a size is not a number", m, id)
+	}
+}
+
+func TestModelsThatAreRefused(t *testing.T) {
 	good := Model{Name: "x", Capacity: 100, W: 200, H: 120, Cols: 4, Pages: 1, Color: "#000000"}
 	for want, change := range map[string]func(*Model){
 		"name":            func(m *Model) { m.Name = " " },

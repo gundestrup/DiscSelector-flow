@@ -37,6 +37,15 @@ func start(t *testing.T, config string) *Catalogs {
 func TestFirstStartAndTheNext(t *testing.T) {
 	config, docs := filepath.Join(t.TempDir(), "config"), t.TempDir()
 	c := start(t, config)
+	first := createTwo(t, c, docs)
+	refusedChanges(t, c, docs, first)
+	nextStartAndForget(t, config, docs)
+	unpluggedStick(t, config, docs)
+}
+
+// createTwo makes two catalogs, and gives what was known of the first.
+func createTwo(t *testing.T, c *Catalogs, docs string) Info {
+	t.Helper()
 	if i := c.Info(); i.ID != "" || i.Problem != "" || len(i.Recent) != 0 {
 		t.Fatalf("the first time: %+v", i)
 	}
@@ -55,6 +64,11 @@ func TestFirstStartAndTheNext(t *testing.T) {
 			t.Errorf("the look did not come along: %q", v)
 		}
 	}))
+	return first
+}
+
+func refusedChanges(t *testing.T, c *Catalogs, docs string, first Info) {
+	t.Helper()
 	// A tab that still shows the first catalog must not change the second.
 	refuses(t, c.Use(first.ID, func(*store.Store) { t.Error("wrong catalog used") }), "another catalog was opened")
 
@@ -74,8 +88,11 @@ func TestFirstStartAndTheNext(t *testing.T) {
 	must(t, c.Open(filepath.Join(docs, "One", store.DBFile))) // the file will do
 	must(t, c.Close())
 	must(t, c.Close())
+}
 
-	c = start(t, config)
+func nextStartAndForget(t *testing.T, config, docs string) {
+	t.Helper()
+	c := start(t, config)
 	if i := c.Info(); i.Open.Name != "One" || len(i.Recent) != 2 || i.Recent[1].Name != "Two" {
 		t.Errorf("the next start: %+v", i)
 	}
@@ -84,10 +101,13 @@ func TestFirstStartAndTheNext(t *testing.T) {
 		t.Errorf("forgotten: %+v", i.Recent)
 	}
 	must(t, c.Close())
+}
 
-	// An unplugged USB stick must not stop the program.
+// An unplugged USB stick must not stop the program.
+func unpluggedStick(t *testing.T, config, docs string) {
+	t.Helper()
 	must(t, os.Rename(filepath.Join(docs, "One"), filepath.Join(docs, "Gone")))
-	c = start(t, config)
+	c := start(t, config)
 	if i := c.Info(); i.ID != "" || !strings.HasPrefix(i.Problem, "there is no catalog in") || i.Recent[0].Catalog {
 		t.Errorf("catalog gone: %+v", i)
 	}
@@ -96,7 +116,11 @@ func TestFirstStartAndTheNext(t *testing.T) {
 		t.Errorf("old problem still shown: %s", p)
 	}
 	must(t, c.Close())
+	longAndDamagedList(t, c, config)
+}
 
+func longAndDamagedList(t *testing.T, c *Catalogs, config string) {
+	t.Helper()
 	for i := range maxRecent + 2 {
 		must(t, c.remember(fmt.Sprint(i)))
 	}

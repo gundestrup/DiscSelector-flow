@@ -75,12 +75,33 @@ func get[T any](t *testing.T, app http.Handler, method, url, body string) T {
 func TestLookup(t *testing.T) {
 	app, folder := withSources(t, true)
 	upload(t, app, list, `{}`, true)
-	wants := func(method, url, body string, code int, text string) {
+	enterKeys(t, app, folder)
+	todo := listToLookUp(t, app)
+	takeWhatIsFound(t, app, todo)
+	serveCovers(t, app, folder)
+	dropLinks(t, app)
+}
+
+// wanter checks the code of an answer and a text in it.
+func wanter(t *testing.T, app http.Handler) func(method, url, body string, code int, text string) {
+	return func(method, url, body string, code int, text string) {
 		t.Helper()
 		if w := call(t, app, method, url, body); w.Code != code || !strings.Contains(w.Body.String(), text) {
 			t.Errorf("%s %s = %d %s, want %d %q", method, url, w.Code, w.Body, code, text)
 		}
 	}
+}
+
+// todoItem is one title that is still to be looked up.
+type todoItem struct {
+	Key, Name string
+	Query     lookup.Query
+	Discs     []store.DiscRef
+}
+
+func enterKeys(t *testing.T, app http.Handler, folder string) {
+	t.Helper()
+	wants := wanter(t, app)
 
 	// Without keys there is nothing to do, and the user is told where to go.
 	wants("GET", "/api/lookup/todo", "", 200, "[]")
@@ -97,21 +118,25 @@ func TestLookup(t *testing.T) {
 	if err != nil || bytes.Contains(db, []byte("my-secret-key")) {
 		t.Errorf("the key is in the catalog: %v", err)
 	}
+}
 
-	type item struct {
-		Key, Name string
-		Query     lookup.Query
-		Discs     []store.DiscRef
-	}
-	todo := get[[]item](t, app, "GET", "/api/lookup/todo", "")
+func listToLookUp(t *testing.T, app http.Handler) []todoItem {
+	t.Helper()
+	wants := wanter(t, app)
+	todo := get[[]todoItem](t, app, "GET", "/api/lookup/todo", "")
 	if len(todo) != 3 || todo[0].Query.Title != "The Matrix" || len(todo[1].Discs) != 2 {
 		t.Fatalf("to do without Discogs: %+v", todo)
 	}
 	wants("PUT", "/api/sources/discogs", `{"discogsToken":"t"}`, 200, `"discogs":true`)
-	if todo = get[[]item](t, app, "GET", "/api/lookup/todo", ""); len(todo) != 4 || todo[2].Name != "Nirvana - Nevermind" {
+	if todo = get[[]todoItem](t, app, "GET", "/api/lookup/todo", ""); len(todo) != 4 || todo[2].Name != "Nirvana - Nevermind" {
 		t.Fatalf("to do: %+v", todo)
 	}
+	return todo
+}
 
+func takeWhatIsFound(t *testing.T, app http.Handler, todo []todoItem) {
+	t.Helper()
+	wants := wanter(t, app)
 	wants("POST", "/api/lookup/guess", `{"title":"Some Show s02","category":"DVD"}`, 200, `"title":"Some Show"`)
 	wants("POST", "/api/lookup/find", `{`, 400, "")
 	found := get[lookup.Found](t, app, "POST", "/api/lookup/find", `{"kind":"movie","title":"The Matrix","year":1999}`)
@@ -137,11 +162,15 @@ func TestLookup(t *testing.T) {
 	if infos := get[map[string]store.Info](t, app, "GET", "/api/infos", ""); len(infos) != 3 {
 		t.Errorf("known: %+v", infos)
 	}
-	if todo = get[[]item](t, app, "GET", "/api/lookup/todo", ""); len(todo) != 1 {
+	if todo = get[[]todoItem](t, app, "GET", "/api/lookup/todo", ""); len(todo) != 1 {
 		t.Errorf("left to do: %+v", todo)
 	}
+}
 
-	w = call(t, app, "GET", "/covers/movie-603", "")
+func serveCovers(t *testing.T, app http.Handler, folder string) {
+	t.Helper()
+	wants := wanter(t, app)
+	w := call(t, app, "GET", "/covers/movie-603", "")
 	if w.Code != 200 || w.Header().Get("Content-Type") != "image/jpeg" || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
 		t.Errorf("cover = %d %v", w.Code, w.Header())
 	}
@@ -150,6 +179,11 @@ func TestLookup(t *testing.T) {
 		t.Fatal(err)
 	}
 	wants("GET", "/covers/tv-1", "", 415, "not a picture")
+}
+
+func dropLinks(t *testing.T, app http.Handler) {
+	t.Helper()
+	wants := wanter(t, app)
 
 	// An import that brings another title to a slot takes the old link away.
 	upload(t, app, "Disc ID,Title\nA01,Something else\nA02,Some Show s01\n", `{"overwrite":true}`, true)
@@ -186,38 +220,48 @@ func TestPhonePage(t *testing.T) {
 	}
 	call(t, app, "POST", "/api/units/1/table", `{"slots":[5]}`)
 	for _, covers := range []string{"0", "1"} {
-		w := call(t, app, "GET", "/phone.html?covers="+covers, "")
-		page := w.Body.String()
-		if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Disposition"), ".html") {
-			t.Fatalf("phone page = %d %v", w.Code, w.Header())
-		}
-		if !strings.Contains(page, "script-src 'sha256-") || !strings.Contains(page, "style-src 'sha256-") || strings.Contains(page, "unsafe-inline") {
-			t.Error("the phone page does not name its script and style by hash")
-		}
-		if n := strings.Count(page, "</script>"); n != 2 { // a title cannot end one early
-			t.Errorf("%d ends of a script", n)
-		}
-		if !strings.Contains(page, "<b>B01</b> &lt;b&gt;Bold&lt;/b&gt; &amp;") || !strings.Contains(page, "<h2>On the table</h2>") || strings.Contains(page, "<!--LIST-->") {
-			t.Error("the plain list is wrong")
-		}
-		m := regexp.MustCompile(`(?s)id="data">(.*?)</script>`).FindStringSubmatch(page)
-		var data struct {
-			Discs []phoneDisc
-			Infos map[string]phoneInfo
-			Logo  string
-		}
-		if m == nil || json.Unmarshal([]byte(m[1]), &data) != nil {
-			t.Fatal("the data cannot be read")
-		}
-		if len(data.Discs) != 6 || data.Discs[0].ID != "A01" || data.Discs[5].Unit != "On the table" || data.Infos["movie-603"].Title != "The Matrix" {
-			t.Errorf("data: %+v", data)
-		}
-		if !strings.HasPrefix(data.Logo, "data:image/svg+xml;base64,") {
-			t.Errorf("logo = %.40q", data.Logo)
-		}
-		if pic := data.Infos["movie-603"].Picture; strings.HasPrefix(pic, "data:image/jpeg;base64,") != (covers == "1") || len(pic) > 8000 {
-			t.Errorf("covers=%s: a picture of %d bytes", covers, len(pic))
-		}
+		checkPhonePage(t, app, covers)
+	}
+}
+
+func checkPhonePage(t *testing.T, app http.Handler, covers string) {
+	t.Helper()
+	w := call(t, app, "GET", "/phone.html?covers="+covers, "")
+	page := w.Body.String()
+	if w.Code != 200 || !strings.Contains(w.Header().Get("Content-Disposition"), ".html") {
+		t.Fatalf("phone page = %d %v", w.Code, w.Header())
+	}
+	if !strings.Contains(page, "script-src 'sha256-") || !strings.Contains(page, "style-src 'sha256-") || strings.Contains(page, "unsafe-inline") {
+		t.Error("the phone page does not name its script and style by hash")
+	}
+	if n := strings.Count(page, "</script>"); n != 2 { // a title cannot end one early
+		t.Errorf("%d ends of a script", n)
+	}
+	if !strings.Contains(page, "<b>B01</b> &lt;b&gt;Bold&lt;/b&gt; &amp;") || !strings.Contains(page, "<h2>On the table</h2>") || strings.Contains(page, "<!--LIST-->") {
+		t.Error("the plain list is wrong")
+	}
+	checkPhoneData(t, page, covers)
+}
+
+func checkPhoneData(t *testing.T, page, covers string) {
+	t.Helper()
+	m := regexp.MustCompile(`(?s)id="data">(.*?)</script>`).FindStringSubmatch(page)
+	var data struct {
+		Discs []phoneDisc
+		Infos map[string]phoneInfo
+		Logo  string
+	}
+	if m == nil || json.Unmarshal([]byte(m[1]), &data) != nil {
+		t.Fatal("the data cannot be read")
+	}
+	if len(data.Discs) != 6 || data.Discs[0].ID != "A01" || data.Discs[5].Unit != "On the table" || data.Infos["movie-603"].Title != "The Matrix" {
+		t.Errorf("data: %+v", data)
+	}
+	if !strings.HasPrefix(data.Logo, "data:image/svg+xml;base64,") {
+		t.Errorf("logo = %.40q", data.Logo)
+	}
+	if pic := data.Infos["movie-603"].Picture; strings.HasPrefix(pic, "data:image/jpeg;base64,") != (covers == "1") || len(pic) > 8000 {
+		t.Errorf("covers=%s: a picture of %d bytes", covers, len(pic))
 	}
 }
 

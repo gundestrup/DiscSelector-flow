@@ -269,7 +269,6 @@ func TestWithoutACatalog(t *testing.T) {
 	cat, docs := catalog.New(t.TempDir()), t.TempDir()
 	t.Cleanup(func() { cat.Close() })
 	app := New(cat, lookup.New(t.TempDir(), lookup.Real), "1.2.3", true, func() {}, &Pages{})
-	folder := func(path string) string { b, _ := json.Marshal(path); return string(b) }
 	if w := call(t, app, "GET", "/api/state", ""); w.Code != 200 || !strings.Contains(w.Body.String(), `"id":""`) || strings.Contains(w.Body.String(), `"units"`) {
 		t.Errorf("state = %d %s", w.Code, w.Body)
 	}
@@ -278,15 +277,25 @@ func TestWithoutACatalog(t *testing.T) {
 			t.Errorf("%s = %d %s", url, w.Code, w.Body)
 		}
 	}
-	info := func(w *httptest.ResponseRecorder) (i catalog.Info) {
-		t.Helper()
-		if err := json.Unmarshal(w.Body.Bytes(), &i); err != nil || w.Code != 200 || i.ID == "" {
-			t.Fatalf("%d %s", w.Code, w.Body)
-		}
-		return i
+	switchCatalogs(t, app, docs)
+	noFoldersForTheNetwork(t, cat)
+}
+
+// catalogInfo reads the answer to a change of catalog.
+func catalogInfo(t *testing.T, w *httptest.ResponseRecorder) (i catalog.Info) {
+	t.Helper()
+	if err := json.Unmarshal(w.Body.Bytes(), &i); err != nil || w.Code != 200 || i.ID == "" {
+		t.Fatalf("%d %s", w.Code, w.Body)
 	}
-	one := info(call(t, app, "POST", "/api/catalog/create", `{"folder":`+folder(docs)+`,"name":"One"}`))
-	two := info(call(t, app, "POST", "/api/catalog/create", `{"folder":`+folder(docs)+`,"name":"Two"}`))
+	return i
+}
+
+// switchCatalogs makes two catalogs in docs and goes between them.
+func switchCatalogs(t *testing.T, app http.Handler, docs string) {
+	t.Helper()
+	folder := func(path string) string { b, _ := json.Marshal(path); return string(b) }
+	one := catalogInfo(t, call(t, app, "POST", "/api/catalog/create", `{"folder":`+folder(docs)+`,"name":"One"}`))
+	two := catalogInfo(t, call(t, app, "POST", "/api/catalog/create", `{"folder":`+folder(docs)+`,"name":"Two"}`))
 	const unit = `{"label":"A","name":"x","type":"selector-50"}`
 	if w := call(t, app, "POST", "/api/units", unit, "X-Catalog", one.ID); w.Code != 400 || !strings.Contains(w.Body.String(), "another catalog") {
 		t.Errorf("a tab with the other catalog = %d %s", w.Code, w.Body)
@@ -294,17 +303,20 @@ func TestWithoutACatalog(t *testing.T) {
 	if w := call(t, app, "POST", "/api/units", unit, "X-Catalog", two.ID); w.Code != 200 {
 		t.Errorf("a tab with this catalog = %d %s", w.Code, w.Body)
 	}
-	if i := info(call(t, app, "POST", "/api/catalog/open", `{"folder":`+folder(one.Open.Path)+`}`)); i.Open.Name != "One" {
+	if i := catalogInfo(t, call(t, app, "POST", "/api/catalog/open", `{"folder":`+folder(one.Open.Path)+`}`)); i.Open.Name != "One" {
 		t.Errorf("opened %+v", i.Open)
 	}
-	if i := info(call(t, app, "POST", "/api/catalog/forget", `{"folder":`+folder(two.Open.Path)+`}`)); len(i.Recent) != 1 {
+	if i := catalogInfo(t, call(t, app, "POST", "/api/catalog/forget", `{"folder":`+folder(two.Open.Path)+`}`)); len(i.Recent) != 1 {
 		t.Errorf("recent %+v", i.Recent)
 	}
 	if w := call(t, app, "GET", "/api/folders?path="+url.QueryEscape(docs), ""); w.Code != 200 || strings.Count(w.Body.String(), `"catalog":true`) != 2 {
 		t.Errorf("folders = %d %s", w.Code, w.Body)
 	}
+}
 
-	// When the network can reach the program, it must not show folders.
+// When the network can reach the program, it must not show folders.
+func noFoldersForTheNetwork(t *testing.T, cat *catalog.Catalogs) {
+	t.Helper()
 	open := New(cat, lookup.New(t.TempDir(), lookup.Real), "1.2.3", false, func() {}, &Pages{})
 	for _, tc := range [][3]string{{"GET", "/api/folders", ""}, {"POST", "/api/catalog/open", `{}`}, {"POST", "/api/catalog/create", `{}`}, {"POST", "/api/catalog/forget", `{}`}} {
 		if w := call(t, open, tc[0], tc[1], tc[2], "Host", "192.168.1.5"); w.Code != 403 {

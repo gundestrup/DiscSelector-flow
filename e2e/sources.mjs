@@ -33,36 +33,45 @@ const GENRES = ["Action", "Comedy", "Drama", "Science Fiction", "Thriller", "Ani
 const YEARS = { "The Matrix": 1999, "Blade Runner": 1982, Nevermind: 1991 };
 const yearOf = (title) => YEARS[title] ?? 1960 + (idOf(title) % 60);
 
-function answer(url, port) {
-  const q = url.searchParams, path = url.pathname;
-  let m;
-  if (path === "/3/authentication") return { success: true };
-  if ((m = path.match(/^\/3\/search\/(movie|tv)$/))) {
-    const title = q.get("query");
-    if (/nowhere/i.test(title) || (m[1] === "movie") !== !/show/i.test(title)) return { results: [] };
-    const name = m[1] === "movie" ? "title" : "name", date = m[1] === "movie" ? "release_date" : "first_air_date";
-    const one = (t, id = idOf(t)) => ({ id, [name]: t, ["original_" + name]: t, [date]: yearOf(t) + "-05-01", overview: `A story called ${t}.`, poster_path: `/${id}.jpg`, vote_count: 100 });
-    return { results: /twins/i.test(title) ? [one(title), one(title, idOf(title + " ")), { ...one("Another"), poster_path: null }] : [one(title)] };
-  }
-  if ((m = path.match(/^\/3\/(movie|tv)\/(\d+)$/)) && titles.has(m[2])) {
-    const t = titles.get(m[2]).trim(), n = Number(m[2]);
-    const film = { title: t, original_title: t, release_date: yearOf(t) + "-05-01", runtime: 90 + (n % 60) };
-    const show = { name: t, original_name: t, first_air_date: yearOf(t) + "-05-01", number_of_seasons: 3, number_of_episodes: 30, episode_run_time: [45], created_by: [{ name: "Casey Creator" }] };
+const day = (t) => yearOf(t) + "-05-01";
+
+function searchFilms(kind, title) {
+  if (/nowhere/i.test(title) || (kind === "movie") !== !/show/i.test(title)) return { results: [] };
+  const name = kind === "movie" ? "title" : "name", date = kind === "movie" ? "release_date" : "first_air_date";
+  const one = (t, id = idOf(t)) => ({ id, [name]: t, ["original_" + name]: t, [date]: day(t), overview: `A story called ${t}.`, poster_path: `/${id}.jpg`, vote_count: 100 });
+  return { results: /twins/i.test(title) ? [one(title), one(title, idOf(title + " ")), { ...one("Another"), poster_path: null }] : [one(title)] };
+}
+
+function oneFilm(kind, n) {
+    const t = titles.get(String(n)).trim();
+    const film = { title: t, original_title: t, release_date: day(t), runtime: 90 + (n % 60) };
+    const show = { name: t, original_name: t, first_air_date: day(t), number_of_seasons: 3, number_of_episodes: 30, episode_run_time: [45], created_by: [{ name: "Casey Creator" }] };
     return {
-      ...(m[1] === "movie" ? film : show), overview: `A story called ${t}. Someone wants something, and someone else is in the way.`, poster_path: `/${n}.jpg`, vote_average: 5 + (n % 45) / 10,
+      ...(kind === "movie" ? film : show), overview: `A story called ${t}. Someone wants something, and someone else is in the way.`, poster_path: `/${n}.jpg`, vote_average: 5 + (n % 45) / 10,
       genres: [{ name: GENRES[n % 6] }, { name: GENRES[(n + 2) % 6] }], production_companies: [{ name: "Example Pictures" }], production_countries: [{ name: "Denmark" }],
       credits: { cast: [{ name: "Alex Actor", character: "The Hero" }, { name: "Robin Role", character: "The Friend" }], crew: [{ name: ["Dana Director", "Lee Lens", "Kim Cut"][n % 3], job: "Director" }] },
     };
-  }
-  if (path === "/database/search") {
+}
+
+function searchAlbums(q, port) {
     const title = q.get("release_title") ?? q.get("q") ?? q.get("barcode") ?? "a", id = idOf(title);
     if (/nowhere/i.test(title)) return { results: [] };
     return { results: [{ id, title: `${q.get("artist") ?? "Various"} - ${title}`, year: String(yearOf(title)), genre: ["Rock"], thumb: `http://127.0.0.1:${port}/i/${id}.jpg`, format: ["CD"], country: "Europe", label: ["Example Records"], catno: "EX 1" }] };
-  }
-  if ((m = path.match(/^\/(?:masters|releases)\/(\d+)$/)) && titles.has(m[1])) {
-    const t = titles.get(m[1]);
-    return { title: t, year: yearOf(t), artists: [{ name: "Nirvana" }], genres: ["Rock"], styles: ["Grunge"], tracklist: [{ position: "1", title: "First song", duration: "5:01" }, { position: "2", title: "Second song", duration: "4:14" }], images: [{ type: "primary", uri: `http://127.0.0.1:${port}/i/${m[1]}.jpg` }] };
-  }
+}
+
+function oneAlbum(id, port) {
+    const t = titles.get(id);
+    return { title: t, year: yearOf(t), artists: [{ name: "Nirvana" }], genres: ["Rock"], styles: ["Grunge"], tracklist: [{ position: "1", title: "First song", duration: "5:01" }, { position: "2", title: "Second song", duration: "4:14" }], images: [{ type: "primary", uri: `http://127.0.0.1:${port}/i/${id}.jpg` }] };
+}
+
+function answer(url, port) {
+  const path = url.pathname;
+  let m;
+  if (path === "/3/authentication") return { success: true };
+  if ((m = path.match(/^\/3\/search\/(movie|tv)$/))) return searchFilms(m[1], url.searchParams.get("query"));
+  if ((m = path.match(/^\/3\/(movie|tv)\/(\d+)$/)) && titles.has(m[2])) return oneFilm(m[1], Number(m[2]));
+  if (path === "/database/search") return searchAlbums(url.searchParams, port);
+  if ((m = path.match(/^\/(?:masters|releases)\/(\d+)$/)) && titles.has(m[1])) return oneAlbum(m[1], port);
 }
 
 // startSources listens on port, or on a free one. The key "wrong" is refused.

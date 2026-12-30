@@ -73,8 +73,16 @@ func wants(t *testing.T, err error, text string) {
 }
 
 func TestKeys(t *testing.T) {
-	ctx := t.Context()
 	s := fake(t)
+	refusedKeys(t, s)
+	everyKindOfKey(t, s)
+	keysAreKeptAndDropped(t, s)
+	unusableSettingsFolder(t, s)
+}
+
+func refusedKeys(t *testing.T, s *sources) {
+	t.Helper()
+	ctx := t.Context()
 	_, err := s.Find(ctx, Query{Kind: "movie", Title: "x"})
 	wants(t, err, "TMDB key first")
 	_, err = s.Find(ctx, Query{Kind: "music", Title: "x"})
@@ -89,7 +97,11 @@ func TestKeys(t *testing.T) {
 		t.Errorf("a refused key was kept: %v", h)
 	}
 	s.fail = nil
+}
 
+func everyKindOfKey(t *testing.T, s *sources) {
+	t.Helper()
+	ctx := t.Context()
 	for _, x := range []struct {
 		source      string
 		keys        Keys
@@ -109,6 +121,10 @@ func TestKeys(t *testing.T) {
 			t.Errorf("%+v: asked with %q %q %q", x.keys, r.Header.Get("Authorization"), r.URL.RawQuery, r.UserAgent())
 		}
 	}
+}
+
+func keysAreKeptAndDropped(t *testing.T, s *sources) {
+	t.Helper()
 	fi, err := os.Stat(s.file)
 	if err != nil {
 		t.Fatal(err)
@@ -125,7 +141,12 @@ func TestKeys(t *testing.T) {
 	if _, err := os.Stat(s.file); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the file with the keys is still there: %v", err)
 	}
-	// The settings folder may be unusable.
+}
+
+// The settings folder may be unusable.
+func unusableSettingsFolder(t *testing.T, s *sources) {
+	t.Helper()
+	ctx := t.Context()
 	bad := New(filepath.Join(t.TempDir(), "file"), s.at)
 	if err := os.WriteFile(filepath.Dir(bad.file), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -274,8 +295,16 @@ func TestVideo(t *testing.T) {
 }
 
 func TestMusic(t *testing.T) {
-	ctx := t.Context()
 	s := withKeys(t)
+	findAlbums(t, s)
+	findTwoThatMightBeIt(t, s)
+	findByBarcodeOrArtist(t, s)
+	fetchAlbums(t, s)
+}
+
+func findAlbums(t *testing.T, s *sources) {
+	t.Helper()
+	ctx := t.Context()
 	images := s.at.DiscogsImages
 	s.answers["/database/search"] = `{"results":[{"id":13814,"title":"Nirvana (2) - Nevermind","year":"1991","genre":["Rock"],"thumb":"` + images + `good.jpg","format":["CD","Album"],"country":"US","label":["DGC","Other"],"catno":"DGCD-24425"}]}`
 	f, err := s.Find(ctx, Query{Kind: "music", Artist: "Nirvana", Title: "Nevermind"})
@@ -285,12 +314,23 @@ func TestMusic(t *testing.T) {
 	if q := s.asked[0].URL.Query(); q.Get("artist") != "Nirvana" || q.Get("release_title") != "Nevermind" || q.Get("type") != "master" {
 		t.Errorf("asked %v", q)
 	}
-	f, err = s.Find(ctx, Query{Kind: "music", Title: "Something else"})
+}
+
+// Two that might be it, so neither is taken for sure.
+func findTwoThatMightBeIt(t *testing.T, s *sources) {
+	t.Helper()
+	f, err := s.Find(t.Context(), Query{Kind: "music", Title: "Something else"})
 	if err != nil || f.Sure != "" || len(f.List) != 2 || f.List[1].Key != "release-13814" || f.List[1].Detail != "CD, Album · US · DGC · DGCD-24425" {
 		t.Errorf("found %+v, %v", f, err)
 	}
+}
+
+func findByBarcodeOrArtist(t *testing.T, s *sources) {
+	t.Helper()
+	ctx := t.Context()
 	s.asked = nil
-	if _, err = s.Find(ctx, Query{Kind: "music", Title: "0720642-442524"}); err != nil || len(s.asked) != 1 || s.asked[0].URL.Query().Get("barcode") != "0720642442524" {
+	_, err := s.Find(ctx, Query{Kind: "music", Title: "0720642-442524"})
+	if err != nil || len(s.asked) != 1 || s.asked[0].URL.Query().Get("barcode") != "0720642442524" {
 		t.Errorf("by barcode: %v, %v", s.asked, err)
 	}
 	s.asked = nil
@@ -298,9 +338,15 @@ func TestMusic(t *testing.T) {
 		t.Errorf("by artist: %v", err)
 	}
 	s.answers["/database/search"] = `{"results":[{"id":1,"title":"No artist","year":1991,"thumb":"https://elsewhere.example/x.jpg"}]}`
-	if f, err = s.Find(ctx, Query{Kind: "music", Title: "x"}); err != nil || f.List[0].Title != "No artist" || f.List[0].Year != 1991 || f.List[0].Thumb != "" {
+	if f, err := s.Find(ctx, Query{Kind: "music", Title: "x"}); err != nil || f.List[0].Title != "No artist" || f.List[0].Year != 1991 || f.List[0].Thumb != "" {
 		t.Errorf("found %+v, %v", f, err)
 	}
+}
+
+func fetchAlbums(t *testing.T, s *sources) {
+	t.Helper()
+	ctx := t.Context()
+	images := s.at.DiscogsImages
 
 	s.answers["/releases/5"] = `{"title":"Duets","year":1995,"country":"Europe","artists":[{"name":"A (3)","join":"&"},{"name":"B","join":","},{"name":"C"}],
 		"labels":[{"name":"Label (2)","catno":"X 1"}],"formats":[{"name":"CD","qty":"1","descriptions":["Album"]}],"genres":["Pop"],"styles":["Ballad"],
